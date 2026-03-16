@@ -1,0 +1,178 @@
+---
+title: Indices
+description: Create and manage database indices in TypeORM using the @Index decorator, including composite, unique, spatial, and partial indices.
+---
+
+TypeORM lets you define database indices directly on your entity classes using decorators. Indices are synchronized to the database when `synchronize: true` is set or when you run migrations.
+
+## Column indices
+
+Add `@Index` on a column to create an index for that column:
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column, Index } from "typeorm"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Index()
+    @Column()
+    firstName: string
+
+    @Column()
+    @Index()
+    lastName: string
+}
+```
+
+You can also give the index an explicit name:
+
+```typescript
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Index("name1-idx")
+    @Column()
+    firstName: string
+
+    @Column()
+    @Index("name2-idx")
+    lastName: string
+}
+```
+
+## Unique indices
+
+Pass `{ unique: true }` to create a unique index:
+
+```typescript
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Index({ unique: true })
+    @Column()
+    firstName: string
+
+    @Column()
+    @Index({ unique: true })
+    lastName: string
+}
+```
+
+<Note>
+  CockroachDB stores unique indices as `UNIQUE` constraints rather than separate index objects.
+</Note>
+
+## Composite indices
+
+To index multiple columns together, place `@Index` on the entity class itself and list the column property names:
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column, Index } from "typeorm"
+
+@Entity()
+@Index(["firstName", "lastName"])
+@Index(["firstName", "middleName", "lastName"], { unique: true })
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    middleName: string
+
+    @Column()
+    lastName: string
+}
+```
+
+## Spatial indices
+
+MySQL, CockroachDB, and PostgreSQL (with PostGIS) support spatial indices.
+
+<Tabs>
+  <Tab title="MySQL">
+    Use `{ spatial: true }` on a column with a spatial type such as `geometry`, `point`, `linestring`, `polygon`, etc.:
+
+    ```typescript
+    @Entity()
+    export class Thing {
+        @Column("point")
+        @Index({ spatial: true })
+        point: string
+    }
+    ```
+  </Tab>
+  <Tab title="PostgreSQL (PostGIS)">
+    Use `{ spatial: true }` on a `geometry` or `geography` column:
+
+    ```typescript
+    export interface Geometry {
+        type: "Point"
+        coordinates: [Number, Number]
+    }
+
+    @Entity()
+    export class Thing {
+        @Column("geometry", {
+            spatialFeatureType: "Point",
+            srid: 4326,
+        })
+        @Index({ spatial: true })
+        point: Geometry
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Concurrent index creation (PostgreSQL)
+
+PostgreSQL acquires an `ACCESS EXCLUSIVE` lock when creating or dropping an index by default. To avoid this you can use the `CONCURRENTLY` modifier:
+
+```typescript
+@Index(["firstName", "middleName", "lastName"], { concurrent: true })
+```
+
+<Warning>
+  Concurrent index creation requires `migrationsTransactionMode: "none"` in your `DataSourceOptions`, because PostgreSQL does not allow `CREATE INDEX CONCURRENTLY` inside a transaction.
+</Warning>
+
+## Custom index type
+
+Specify a custom index type with the `type` property (currently PostgreSQL only):
+
+```typescript
+@Index({ type: "hash" })
+```
+
+When `spatial: true` is also set, the `type` field is ignored.
+
+## Disabling synchronization for an index
+
+TypeORM cannot represent every possible index definition (for example, functional indices using `lower()` or `pg_trgm`). If you create such an index manually — for instance in a migration — you must tell TypeORM to leave it alone during schema sync:
+
+```sql
+CREATE INDEX "POST_NAME_INDEX" ON "post" (lower("name"))
+```
+
+```typescript
+@Entity()
+@Index("POST_NAME_INDEX", { synchronize: false })
+export class Post {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+}
+```
+
+Without `synchronize: false`, TypeORM will drop the index during the next schema sync because it cannot match the index signature.

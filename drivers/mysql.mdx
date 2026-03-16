@@ -1,0 +1,130 @@
+---
+title: MySQL / MariaDB
+description: Install and configure the MySQL driver for TypeORM, including MariaDB and Amazon Aurora MySQL support, connection options, column types, and set/vector columns.
+---
+
+MySQL, MariaDB, and Amazon Aurora MySQL are supported as TypeORM drivers.
+
+## Installation
+
+<CodeGroup>
+```bash npm
+npm install mysql2
+```
+```bash yarn
+yarn add mysql2
+```
+```bash pnpm
+pnpm add mysql2
+```
+</CodeGroup>
+
+## Basic configuration
+
+```typescript
+import { DataSource } from "typeorm"
+
+export default new DataSource({
+    type: "mysql", // or "mariadb" or "aurora-mysql"
+    host: "localhost",
+    port: 3306,
+    username: "user",
+    password: "password",
+    database: "mydb",
+})
+```
+
+Or using a connection URL:
+
+```typescript
+export default new DataSource({
+    type: "mysql",
+    url: "mysql://user:password@localhost:3306/mydb",
+})
+```
+
+## Data source options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `url` | | Full connection URL. Other options will override parameters from the URL. |
+| `host` | | Database host. |
+| `port` | `3306` | Database port. |
+| `username` | | Database username. |
+| `password` | | Database password. |
+| `database` | | Database name. |
+| `socketPath` | | Database socket path. |
+| `poolSize` | | Maximum number of clients per connection. |
+| `charset` / `collation` | | Character set and collation for the connection. |
+| `timezone` | `"local"` | Timezone for typecasting server date/time values. Accepts `local`, `Z`, or `+HH:MM`/`-HH:MM`. |
+| `connectTimeout` | `10000` | Milliseconds before the initial connection times out. |
+| `acquireTimeout` | `10000` | TCP connection timeout in milliseconds (differs from `connectTimeout`). |
+| `insecureAuth` | `false` | Allow connecting to MySQL instances that require the old (insecure) auth method. |
+| `supportBigNumbers` | `true` | Enable handling of `BIGINT` and `DECIMAL` columns. |
+| `bigNumberStrings` | `true` | Force `BIGINT`/`DECIMAL` to always return as strings when `supportBigNumbers` is enabled. |
+| `dateStrings` | `false` | Return date types as strings instead of JavaScript `Date` objects. |
+| `debug` | `false` | Print protocol details to stdout. |
+| `trace` | `true` | Generate stack traces on errors. |
+| `multipleStatements` | `false` | Allow multiple MySQL statements per query. |
+| `legacySpatialSupport` | `false` | Use legacy spatial functions (`GeomFromText`, `AsText`) instead of standard ones. |
+| `flags` | | List of connection flags to use or blacklist. |
+| `ssl` | | SSL parameters object or SSL profile name. |
+| `enableQueryTimeout` | | Use `maxQueryExecutionTime` as an actual query timeout in addition to a warning. |
+
+Additional options can be added to the `extra` object and are passed directly to the `mysql2` library. See the [mysql2 documentation](https://sidorares.github.io/node-mysql2/docs).
+
+## Column types
+
+`bit`, `int`, `integer`, `tinyint`, `smallint`, `mediumint`, `bigint`, `float`, `double`, `double precision`, `dec`, `decimal`, `numeric`, `fixed`, `bool`, `boolean`, `date`, `datetime`, `timestamp`, `time`, `year`, `char`, `nchar`, `national char`, `varchar`, `nvarchar`, `national varchar`, `text`, `tinytext`, `mediumtext`, `blob`, `longtext`, `tinyblob`, `mediumblob`, `longblob`, `enum`, `set`, `json`, `binary`, `varbinary`, `geometry`, `point`, `linestring`, `polygon`, `multipoint`, `multilinestring`, `multipolygon`, `geometrycollection`, `uuid`, `inet4`, `inet6`
+
+<Note>
+  `uuid`, `inet4`, and `inet6` are only available in MariaDB and only from the versions that introduced them.
+</Note>
+
+## `set` column type
+
+The `set` type is supported by both `mysql` and `mariadb`. You can define it using a TypeScript enum:
+
+```typescript
+export enum UserRole {
+    ADMIN = "admin",
+    EDITOR = "editor",
+    GHOST = "ghost",
+}
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column({
+        type: "set",
+        enum: UserRole,
+        default: [UserRole.GHOST, UserRole.EDITOR],
+    })
+    roles: UserRole[]
+}
+```
+
+Or using a plain array of string values:
+
+```typescript
+export type UserRoleType = "admin" | "editor" | "ghost"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column({
+        type: "set",
+        enum: ["admin", "editor", "ghost"],
+        default: ["ghost", "editor"],
+    })
+    roles: UserRoleType[]
+}
+```
+
+## Vector types
+
+MySQL supports the [VECTOR type](https://dev.mysql.com/doc/refman/en/vector.html) since version 9.0. In MariaDB, [vectors](https://mariadb.com/docs/server/reference/sql-structure/vectors/vector-overview) are available since version 11.7.

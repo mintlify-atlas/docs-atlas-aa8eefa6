@@ -1,0 +1,78 @@
+---
+title: Faking Migrations
+description: Use the --fake flag to mark migrations as executed in the migrations table without actually running their SQL, useful for manual changes or external migrations.
+---
+
+Sometimes you need to record a migration as executed without actually running it. This is called a "fake" run.
+
+## When to use fake migrations
+
+Faking is useful when:
+
+- You have made manual changes to the database directly and want to bring the migration history in sync.
+- Migrations were applied by an external tool or script, but TypeORM's migrations table has no record of them.
+- You are migrating an existing database to TypeORM and the schema is already correct.
+
+## Fake run
+
+Add the `--fake` flag (`-f` for short) to `migration:run`:
+
+```bash
+typeorm migration:run -d path-to-datasource-config --fake
+```
+
+This inserts the pending migration records into the migrations table without calling their `up` methods.
+
+## Fake revert
+
+You can also fake a rollback:
+
+```bash
+typeorm migration:revert -d path-to-datasource-config --fake
+```
+
+This removes the last migration record from the migrations table without calling its `down` method.
+
+## Transaction modes
+
+By default, TypeORM wraps all migrations in a single transaction (`--transaction all`). You can change this behavior with the `--transaction` flag:
+
+| Flag | Behavior |
+|------|----------|
+| `--transaction all` | All migrations run in one transaction (default) |
+| `--transaction each` | Each migration runs in its own transaction |
+| `--transaction none` | Migrations run without any transaction |
+
+```bash
+typeorm migration:run -d path-to-datasource-config --transaction each
+```
+
+## Per-migration transaction override
+
+In `each` or `none` transaction mode, you can override transaction behavior on individual migrations by setting the `transaction` property on the migration class:
+
+```typescript
+import { MigrationInterface, QueryRunner } from "typeorm"
+
+export class AddIndexTIMESTAMP implements MigrationInterface {
+    transaction = false
+
+    async up(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `CREATE INDEX CONCURRENTLY post_names_idx ON post(name)`,
+        )
+    }
+
+    async down(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(`DROP INDEX CONCURRENTLY post_names_idx`)
+    }
+}
+```
+
+<Note>
+  Setting `transaction = false` is necessary for operations like `CREATE INDEX CONCURRENTLY` in PostgreSQL, which cannot run inside a transaction.
+</Note>
+
+<Warning>
+  Per-migration transaction overrides only work when `migrationsTransactionMode` is `each` or `none`. If the global mode is `all`, TypeORM throws a `ForbiddenTransactionModeOverrideError` when it encounters a migration with a `transaction` property set.
+</Warning>

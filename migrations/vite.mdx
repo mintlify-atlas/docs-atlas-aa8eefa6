@@ -1,0 +1,122 @@
+---
+title: Using Migrations with Vite
+description: Work around Vite's code minification to prevent TypeORM migration class name mangling in production builds.
+---
+
+Using TypeORM in a [Vite](https://vite.dev) project works without issues in development. However, production builds encounter a problem: Vite minifies your code by default, which includes mangling class names to reduce file sizes.
+
+TypeORM determines each migration's timestamp from the last 13 characters of its class name. When Vite renames your migration classes (e.g., from `PostRefactoring1701234567890` to `a`), TypeORM throws:
+
+```
+migration name is wrong. Migration class name should have a JavaScript timestamp appended.
+```
+
+## Base configuration
+
+The examples below show diffs against this base `vite.config.ts`:
+
+```typescript
+import legacy from "@vitejs/plugin-legacy"
+import vue from "@vitejs/plugin-vue"
+import path from "path"
+import { defineConfig } from "vite"
+
+// https://vitejs.dev/config/
+export default defineConfig({
+    build: {
+        sourcemap: true,
+    },
+    plugins: [vue(), legacy()],
+    resolve: {
+        alias: {
+            "@": path.resolve(__dirname, "./src"),
+        },
+    },
+})
+```
+
+## Option 1: Disable minification entirely
+
+The simplest fix is to disable minification completely. This produces larger output files.
+
+```typescript
+export default defineConfig({
+    build: {
+        sourcemap: true,
+        minify: false, // add this
+    },
+    plugins: [vue(), legacy()],
+    resolve: {
+        alias: {
+            "@": path.resolve(__dirname, "./src"),
+        },
+    },
+})
+```
+
+<Warning>
+  Disabling minification significantly increases your production bundle size. Only use this if the other options are not suitable.
+</Warning>
+
+## Option 2: Disable esbuild identifier mangling
+
+Vite uses esbuild as its default minifier. You can keep all other minification but disable identifier renaming:
+
+```typescript
+export default defineConfig({
+    build: {
+        sourcemap: true,
+    },
+    esbuild: { minifyIdentifiers: false }, // add this
+    plugins: [vue(), legacy()],
+    resolve: {
+        alias: {
+            "@": path.resolve(__dirname, "./src"),
+        },
+    },
+})
+```
+
+This preserves identifier names (class names, function names, variable names) at full length while still minifying whitespace and syntax. Depending on your codebase, this may still result in larger-than-ideal bundles.
+
+## Option 3: Use Terser and preserve migration class names
+
+The most targeted solution is to switch to Terser as the minifier and configure it to preserve only migration class names. This keeps all other minification active.
+
+<Steps>
+  <Step title="Install Terser">
+    ```bash
+    npm add -D terser
+    ```
+  </Step>
+  <Step title="Update vite.config.ts">
+    ```typescript
+    export default defineConfig({
+        build: {
+            sourcemap: true,
+            minify: 'terser',
+            terserOptions: {
+                mangle: { keep_classnames: /^Migrations\d+$/ },
+                compress: { keep_classnames: /^Migrations\d+$/ },
+            },
+        },
+        plugins: [vue(), legacy()],
+        resolve: {
+            alias: {
+                "@": path.resolve(__dirname, "./src"),
+            },
+        },
+    })
+    ```
+  </Step>
+</Steps>
+
+The regex `/^Migrations\d+$/` matches class names that start with `"Migrations"` and end with one or more digits, which is the pattern TypeORM migration class names follow.
+
+<Note>
+  Terser is slower than esbuild. Expect longer build times compared to the default esbuild minifier, especially for large projects.
+</Note>
+
+<Tip>
+  If your migration class names use a different prefix (not `Migrations`), adjust the regex to match your naming convention. For example, if your classes are named `Migration1701234567890`, use `/^Migration\d+$/`.
+</Tip>

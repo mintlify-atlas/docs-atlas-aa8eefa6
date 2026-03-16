@@ -1,0 +1,91 @@
+---
+title: Why Migrations
+description: "Understand why migrations are essential for safe database schema changes in production, and why synchronize: true is not suitable outside of development."
+---
+
+Once you get into production you need to synchronize model changes into the database safely. Using `synchronize: true` is not appropriate once you have real data in your database.
+
+## The problem with `synchronize: true`
+
+TypeORM's `synchronize: true` option automatically alters your database schema to match your entity definitions on every application start. In development this is convenient, but in production it carries serious risks:
+
+- **Data loss**: TypeORM may drop columns or tables that no longer match your entities, destroying existing data.
+- **Downtime**: Schema changes run synchronously at startup, which can cause startup delays or errors under load.
+- **No audit trail**: There is no record of what changed, when, or by whom.
+- **No rollback**: If a synchronization causes problems, you have no automatic way to revert it.
+
+<Warning>
+  Never use `synchronize: true` in a production environment with real data. Use migrations instead.
+</Warning>
+
+## What a migration is
+
+A migration is a single file containing SQL queries to update a database schema and apply new changes to an existing database. Each migration has two methods:
+
+- `up` — applies the change
+- `down` — reverts the change
+
+Migrations are tracked in a dedicated table so TypeORM knows which have already run and which are pending.
+
+## A concrete example
+
+Suppose you have a `Post` entity that has been running in production for months:
+
+```typescript
+import { Entity, Column, PrimaryGeneratedColumn } from "typeorm"
+
+@Entity()
+export class Post {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    text: string
+}
+```
+
+You have thousands of posts in your database. Now you need to rename `title` to `name`. With `synchronize: true`, TypeORM might drop the column entirely, destroying all your data. With a migration, you write the exact SQL to perform the rename safely:
+
+```sql
+ALTER TABLE "post" RENAME COLUMN "title" TO "name";
+```
+
+As a migration file this becomes:
+
+```typescript
+import { MigrationInterface, QueryRunner } from "typeorm"
+
+export class PostRefactoringTIMESTAMP implements MigrationInterface {
+    async up(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `ALTER TABLE "post" RENAME COLUMN "title" TO "name"`,
+        )
+    }
+
+    async down(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `ALTER TABLE "post" RENAME COLUMN "name" TO "title"`,
+        )
+    }
+}
+```
+
+## Benefits of migrations
+
+<CardGroup cols={2}>
+  <Card title="Explicit control" icon="sliders">
+    You write exactly the SQL that runs. Nothing changes in your database without your knowledge.
+  </Card>
+  <Card title="Reversible changes" icon="rotate-left">
+    Every migration has a `down` method so you can revert changes if something goes wrong.
+  </Card>
+  <Card title="Audit trail" icon="list-check">
+    A migrations table records every change that has been applied, including when it was run.
+  </Card>
+  <Card title="Team collaboration" icon="users">
+    Migration files are committed to version control, so the entire team applies the same changes in the same order.
+  </Card>
+</CardGroup>

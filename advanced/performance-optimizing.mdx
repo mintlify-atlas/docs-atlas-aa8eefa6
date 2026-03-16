@@ -1,0 +1,198 @@
+---
+title: Performance and Optimization
+description: Optimize TypeORM query performance by selecting only needed columns, using indexes, caching, lazy vs eager loading, and pagination.
+---
+
+Using an ORM introduces overhead if you're not intentional about how you fetch and process data. This page covers practical techniques to keep your TypeORM application fast.
+
+## Select only the columns you need
+
+Avoid fetching entire rows when you only need a subset of columns. Use `.select()` on your query builder to limit the fields returned:
+
+```typescript
+const users = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .select(["user.name", "user.email"])
+    .getMany()
+```
+
+This reduces the amount of data transferred from the database and the memory TypeORM needs to hydrate entities.
+
+## Avoid the N+1 query problem with joins
+
+The N+1 problem occurs when a query for N rows triggers N additional queries for related data. Solve it by loading relations in a single query using `leftJoinAndSelect` or `innerJoinAndSelect`:
+
+```typescript
+const users = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .leftJoinAndSelect("user.posts", "post")
+    .getMany()
+```
+
+This loads all users and their posts in one SQL statement.
+
+## Fetch raw data with getRawMany()
+
+When you don't need hydrated entity objects, use `getRawMany()` to skip TypeORM's object-mapping overhead:
+
+```typescript
+const rawPosts = await dataSource
+    .getRepository(Post)
+    .createQueryBuilder("post")
+    .select("post.title, post.createdAt")
+    .getRawMany()
+```
+
+## Use indexes for frequently queried columns
+
+Indexes reduce the amount of data the database needs to scan. Add them to columns that appear in `WHERE`, `ORDER BY`, or `JOIN` conditions:
+
+```typescript
+import { Entity, Column, Index } from "typeorm"
+
+@Entity()
+@Index(["firstName", "lastName"]) // composite index
+export class User {
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+}
+```
+
+For unique constraints:
+
+```typescript
+@Index(["email"], { unique: true })
+```
+
+## Lazy vs. eager loading
+
+Choose the relation loading strategy that matches your access pattern:
+
+<Tabs>
+  <Tab title="Lazy loading">
+    Related data is not loaded until you access the property. This avoids loading unnecessary data when you don't always need the relation:
+
+    ```typescript
+    @Entity()
+    export class User {
+        @OneToMany(() => Post, (post) => post.user, { lazy: true })
+        posts: Promise<Post[]>
+    }
+    ```
+
+    Access the relation explicitly:
+
+    ```typescript
+    const user = await userRepository.findOne({ where: { id: userId } })
+    const posts = await user.posts
+    ```
+
+    **When to use:** When related data is only needed in some code paths.
+
+    **Watch out for:** Can cause the N+1 problem if you access lazy relations in a loop.
+  </Tab>
+  <Tab title="Eager loading">
+    Related data is automatically loaded whenever the main entity is fetched:
+
+    ```typescript
+    @Entity()
+    export class User {
+        @OneToMany(() => Post, (post) => post.user, { eager: true })
+        posts: Post[]
+    }
+    ```
+
+    **When to use:** When you almost always need the relation alongside the parent entity.
+
+    **Watch out for:** Can produce large queries when relations have many records, even if you don't need them.
+  </Tab>
+</Tabs>
+
+## Pagination
+
+Never load all rows at once for large datasets. Use `limit` and `offset` to paginate:
+
+```typescript
+const users = await userRepository
+    .createQueryBuilder("user")
+    .limit(10)   // records per page
+    .offset(20)  // skip the first 20 records
+    .getMany()
+```
+
+<Tip>
+  For datasets with frequent inserts or deletes, cursor-based pagination is more reliable than offset pagination since `OFFSET` becomes increasingly expensive on large tables.
+</Tip>
+
+## Query caching
+
+TypeORM has built-in query result caching. Enable it on individual queries:
+
+```typescript
+const users = await userRepository
+    .createQueryBuilder("user")
+    .cache(true)
+    .getMany()
+```
+
+For production workloads, configure an external cache like Redis:
+
+```typescript
+const dataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+    cache: {
+        type: "redis",
+        options: {
+            host: "localhost",
+            port: 6379,
+        },
+    },
+})
+```
+
+## Query hints
+
+For database-specific tuning, you can embed query hints directly in raw SQL. For example, limit execution time in MySQL:
+
+```typescript
+await dataSource.query(`
+    SELECT /*+ MAX_EXECUTION_TIME(1000) */ *
+    FROM user
+    WHERE email = 'example@example.com'
+`)
+```
+
+`MAX_EXECUTION_TIME(1000)` instructs MySQL to abort the query if it runs for more than 1 second.
+
+<Note>
+  Query hints are database-specific. Consult your database documentation for supported hints and syntax.
+</Note>
+
+## Connection pool settings
+
+Configuring the connection pool prevents your application from opening too many simultaneous connections or waiting indefinitely for one:
+
+```typescript
+const dataSource = new DataSource({
+    type: "postgres",
+    // ...
+    extra: {
+        max: 20,             // maximum pool size
+        min: 5,              // minimum pool size
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 2000,
+    },
+})
+```
+
+Tune `max` to the number of concurrent connections your database server can handle. Setting it too high will degrade performance rather than improve it.

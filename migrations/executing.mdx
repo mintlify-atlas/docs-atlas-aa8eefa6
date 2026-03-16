@@ -1,0 +1,68 @@
+---
+title: Executing Migrations
+description: Run all pending migrations against your database using the typeorm migration:run command.
+---
+
+Once you have migration files ready, run them against your database with:
+
+```bash
+typeorm migration:run -- -d path-to-datasource-config
+```
+
+This command executes all pending migrations in sequence, ordered by their timestamps. Each migration's `up` method is called in order.
+
+## TypeScript migrations
+
+`typeorm migration:create` and `typeorm migration:generate` produce `.ts` files by default. The `migration:run` command only works on compiled `.js` files unless you use `ts-node`.
+
+<Tabs>
+  <Tab title="CommonJS (ts-node)">
+    ```bash
+    npx typeorm-ts-node-commonjs migration:run -- -d path-to-datasource-config
+    ```
+  </Tab>
+  <Tab title="ESM (ts-node)">
+    ```bash
+    npx typeorm-ts-node-esm migration:run -- -d path-to-datasource-config
+    ```
+  </Tab>
+  <Tab title="Compiled JavaScript">
+    Compile your TypeScript first, then run:
+    ```bash
+    npx typeorm migration:run -- -d path-to-datasource-config
+    ```
+  </Tab>
+</Tabs>
+
+## What happens during execution
+
+<Steps>
+  <Step title="Migrations table">
+    TypeORM creates the migrations tracking table (default: `migrations`) if it does not already exist.
+  </Step>
+  <Step title="Load executed migrations">
+    TypeORM reads the migrations table to determine which migrations have already run.
+  </Step>
+  <Step title="Find pending migrations">
+    TypeORM compares the loaded migration files against the executed list to find pending migrations.
+  </Step>
+  <Step title="Run pending migrations">
+    All pending migrations are executed in ascending timestamp order. Each migration's `up` method is called.
+  </Step>
+  <Step title="Record execution">
+    After each successful migration, a record is inserted into the migrations table with the migration name and timestamp.
+  </Step>
+</Steps>
+
+## Example with ESM generation
+
+You can also generate and run migrations in the same workflow:
+
+```bash
+npx typeorm-ts-node-esm migration:generate ./src/migrations/update-post-table -d ./src/data-source.ts
+npx typeorm-ts-node-esm migration:run -- -d ./src/data-source.ts
+```
+
+<Note>
+  If no pending migrations are found, TypeORM logs `No migrations are pending` and exits cleanly.
+</Note>

@@ -1,0 +1,101 @@
+---
+title: "Introduction"
+description: "TypeORM — the TypeScript and JavaScript ORM for Node.js"
+---
+
+<img
+  className="block"
+  src="https://media.brand.dev/81ee8f0b-8cc2-4f3e-8c4b-9f6ecdfcd1fc.png"
+  alt="TypeORM"
+  style={{ maxWidth: "280px", marginBottom: "2rem" }}
+/>
+
+TypeORM is a powerful Object-Relational Mapper (ORM) for TypeScript and JavaScript (ES2023+) that runs in Node.js, browser, Cordova, PhoneGap, Ionic, React Native, NativeScript, Expo, and Electron platforms.
+
+TypeORM supports both **Active Record** and **Data Mapper** patterns, giving you flexibility to choose the architecture that fits your application best. It integrates with a wide range of databases and provides a type-safe, decorator-driven API for defining entities and relationships.
+
+<CardGroup cols={2}>
+  <Card title="Getting Started" icon="rocket" href="/getting-started">
+    Install TypeORM and create your first entity and data source in minutes.
+  </Card>
+  <Card title="Entities" icon="table" href="/entity/entities">
+    Learn how to define your database models using TypeScript decorators.
+  </Card>
+  <Card title="Query Builder" icon="magnifying-glass" href="/query-builder/select-query-builder">
+    Build complex SQL queries with a fluent, type-safe API.
+  </Card>
+  <Card title="Migrations" icon="arrows-rotate" href="/migrations/why-migrations">
+    Manage your database schema changes safely with migrations.
+  </Card>
+</CardGroup>
+
+## Why TypeORM?
+
+TypeORM is designed to work seamlessly with TypeScript and JavaScript. It leverages the power of TypeScript decorators to provide a clean, intuitive API for defining your data model.
+
+<CardGroup cols={3}>
+  <Card title="Type Safe" icon="shield-check">
+    Full TypeScript support with type-safe queries, entities, and relations.
+  </Card>
+  <Card title="Multi-Database" icon="database">
+    Works with PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, Oracle, MongoDB, CockroachDB, SAP HANA, and Google Spanner.
+  </Card>
+  <Card title="Two Patterns" icon="code-branch">
+    Supports both Active Record (extend BaseEntity) and Data Mapper (use Repository) architectural patterns.
+  </Card>
+  <Card title="Migrations" icon="layer-group">
+    Auto-generate and run database migrations to keep your schema in sync with your entities.
+  </Card>
+  <Card title="Relations" icon="diagram-project">
+    Define OneToOne, OneToMany, ManyToOne, and ManyToMany relationships with eager/lazy loading.
+  </Card>
+  <Card title="CLI Tooling" icon="terminal">
+    Built-in CLI for generating migrations, entities, and managing your database schema.
+  </Card>
+</CardGroup>
+
+## Supported databases
+
+| Database | Driver package |
+|---|---|
+| PostgreSQL / CockroachDB | `pg` |
+| MySQL / MariaDB | `mysql2` |
+| SQLite | `better-sqlite3` or `sql.js` |
+| Microsoft SQL Server | `mssql` |
+| Oracle | `oracledb` |
+| MongoDB | `mongodb` |
+| SAP HANA | `@sap/hana-client` |
+| Google Cloud Spanner | `@google-cloud/spanner` |
+
+## Quick example
+
+```typescript
+import { DataSource } from "typeorm"
+import { User } from "./entity/User"
+
+const AppDataSource = new DataSource({
+    type: "postgres",
+    host: "localhost",
+    port: 5432,
+    username: "test",
+    password: "test",
+    database: "test",
+    entities: [User],
+    synchronize: true,
+})
+
+AppDataSource.initialize().then(async () => {
+    const user = new User()
+    user.firstName = "Timber"
+    user.lastName = "Saw"
+    user.age = 25
+    await AppDataSource.manager.save(user)
+
+    const users = await AppDataSource.manager.find(User)
+    console.log(users)
+})
+```
+
+## License
+
+TypeORM is [MIT licensed](https://github.com/typeorm/typeorm/blob/master/LICENSE).

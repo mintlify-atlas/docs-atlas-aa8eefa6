@@ -1,0 +1,479 @@
+---
+title: Entities
+description: Learn how to define TypeORM entities, configure columns, use special column types, and apply entity-level constraints.
+---
+
+An entity is a class that maps to a database table (or collection when using MongoDB). You create an entity by defining a class and marking it with `@Entity()`.
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column()
+    isActive: boolean
+}
+```
+
+This produces the following table:
+
+```
++-------------+--------------+----------------------------+
+|                          user                           |
++-------------+--------------+----------------------------+
+| id          | int          | PRIMARY KEY AUTO_INCREMENT |
+| firstName   | varchar(255) |                            |
+| lastName    | varchar(255) |                            |
+| isActive    | boolean      |                            |
++-------------+--------------+----------------------------+
+```
+
+<Note>
+Every entity **must** have at least one primary column (or an `ObjectId` column when using MongoDB).
+</Note>
+
+## Registering entities
+
+Each entity must be registered in your `DataSource` options. You can register entities individually or by directory glob:
+
+<CodeGroup>
+
+```typescript Individual entities
+import { DataSource } from "typeorm"
+import { User } from "./entities/User"
+
+const myDataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+    entities: [User],
+})
+```
+
+```typescript Directory glob
+import { DataSource } from "typeorm"
+
+const dataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+    entities: [__dirname + "/entities/**/*{.js,.ts}"],
+})
+```
+
+</CodeGroup>
+
+<Tip>
+If you want a custom table name, pass it as the first argument: `@Entity("my_users")`. You can also set a global prefix for all tables using `entityPrefix` in your data source options.
+</Tip>
+
+<Warning>
+When using constructors in entities, all constructor arguments **must be optional**. TypeORM creates entity instances when loading from the database without any constructor arguments.
+</Warning>
+
+## Primary columns
+
+Every entity needs at least one primary column. TypeORM provides three decorators for this:
+
+<AccordionGroup>
+  <Accordion title="@PrimaryColumn()">
+    Creates a primary column that accepts any value of any type. You must assign the value manually before saving.
+
+    ```typescript
+    import { Entity, PrimaryColumn } from "typeorm"
+
+    @Entity()
+    export class User {
+        @PrimaryColumn()
+        id: number
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@PrimaryGeneratedColumn()">
+    Creates an auto-increment primary column (`int` with `auto-increment`/`serial`/`sequence`/`identity` depending on the database). The value is generated automatically.
+
+    ```typescript
+    import { Entity, PrimaryGeneratedColumn } from "typeorm"
+
+    @Entity()
+    export class User {
+        @PrimaryGeneratedColumn()
+        id: number
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="@PrimaryGeneratedColumn('uuid')">
+    Creates a UUID primary column. The value is automatically generated and stored.
+
+    ```typescript
+    import { Entity, PrimaryGeneratedColumn } from "typeorm"
+
+    @Entity()
+    export class User {
+        @PrimaryGeneratedColumn("uuid")
+        id: string
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### Composite primary keys
+
+You can mark multiple columns as primary to create a composite primary key:
+
+```typescript
+import { Entity, PrimaryColumn } from "typeorm"
+
+@Entity()
+export class User {
+    @PrimaryColumn()
+    firstName: string
+
+    @PrimaryColumn()
+    lastName: string
+}
+```
+
+To find entities with composite primary keys:
+
+```typescript
+const user = await dataSource.getRepository(User).findOneBy({
+    firstName: "Timber",
+    lastName: "Saw",
+})
+```
+
+## Special columns
+
+TypeORM provides special column decorators that automatically manage their values:
+
+<CardGroup cols={2}>
+  <Card title="@CreateDateColumn" icon="calendar-plus">
+    Automatically set to the entity's insertion date. You don't need to set this manually.
+  </Card>
+  <Card title="@UpdateDateColumn" icon="calendar-check">
+    Automatically set on every `save` call or `upsert` update. You don't need to set this manually.
+  </Card>
+  <Card title="@DeleteDateColumn" icon="calendar-minus">
+    Automatically set when you call `softDelete`. Enables soft-delete support — the default query scope excludes soft-deleted rows.
+  </Card>
+  <Card title="@VersionColumn" icon="arrows-rotate">
+    Automatically incremented on every `save` or `upsert` update. Useful for optimistic locking.
+  </Card>
+</CardGroup>
+
+## Column types
+
+TypeORM supports all commonly used database column types. Specify the type as the first argument to `@Column` or inside column options:
+
+```typescript
+// As first argument
+@Column("int")
+
+// As option
+@Column({ type: "int" })
+
+// With additional type parameters
+@Column("varchar", { length: 200 })
+```
+
+<Note>
+`bigint` column type maps to `string` in TypeScript because it exceeds the range of JavaScript's `number` type.
+</Note>
+
+### Enum columns
+
+The `enum` type is supported by PostgreSQL and MySQL. You can use a TypeScript enum or a string array:
+
+<CodeGroup>
+
+```typescript TypeScript enum
+export enum UserRole {
+    ADMIN = "admin",
+    EDITOR = "editor",
+    GHOST = "ghost",
+}
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column({
+        type: "enum",
+        enum: UserRole,
+        default: UserRole.GHOST,
+    })
+    role: UserRole
+}
+```
+
+```typescript String array
+export type UserRoleType = "admin" | "editor" | "ghost"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column({
+        type: "enum",
+        enum: ["admin", "editor", "ghost"],
+        default: "ghost",
+    })
+    role: UserRoleType
+}
+```
+
+</CodeGroup>
+
+### simple-array column type
+
+The `simple-array` type stores primitive arrays as a comma-separated string in a single column:
+
+```typescript
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column("simple-array")
+    names: string[]
+}
+```
+
+```typescript
+const user = new User()
+user.names = ["Alexander", "Alex", "Sasha", "Shurik"]
+// Stored as: Alexander,Alex,Sasha,Shurik
+```
+
+<Warning>
+Values in a `simple-array` column must not contain commas.
+</Warning>
+
+### simple-json column type
+
+The `simple-json` type stores any JSON-serializable value using `JSON.stringify`/`JSON.parse`:
+
+```typescript
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column("simple-json")
+    profile: { name: string; nickname: string }
+}
+```
+
+```typescript
+const user = new User()
+user.profile = { name: "John", nickname: "Malkovich" }
+// Stored as: {"name":"John","nickname":"Malkovich"}
+```
+
+### Generated value columns
+
+Use the `@Generated` decorator to create a column with an automatically generated value:
+
+```typescript
+@Entity()
+export class User {
+    @PrimaryColumn()
+    id: number
+
+    @Column()
+    @Generated("uuid")
+    uuid: string
+}
+```
+
+Available strategies: `"uuid"`, `"increment"`, `"identity"` (PostgreSQL 10+ only), `"rowid"` (CockroachDB only).
+
+### Vector columns
+
+Vector columns are supported on MariaDB/MySQL, Microsoft SQL Server, PostgreSQL (via the `pgvector` extension), and SAP HANA Cloud:
+
+```typescript
+@Entity()
+export class Post {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    // Vector without specified dimensions
+    @Column("vector")
+    embedding: number[] | Buffer
+
+    // Vector with 3 dimensions: vector(3)
+    @Column("vector", { length: 3 })
+    embedding_3d: number[] | Buffer
+
+    // Half-precision vector with 4 dimensions (PostgreSQL and SAP HANA only)
+    @Column("halfvec", { length: 4 })
+    halfvec_embedding: number[] | Buffer
+}
+```
+
+## Column options
+
+Pass an options object to `@Column` to configure the column in detail:
+
+```typescript
+@Column({
+    type: "varchar",
+    length: 150,
+    unique: true,
+})
+name: string
+```
+
+Available options:
+
+| Option | Type | Description |
+|--------|------|-------------|
+| `type` | `ColumnType` | Database column type. |
+| `name` | `string` | Column name in the database. Defaults to the property name. |
+| `length` | `number` | Column length, e.g. `varchar(150)`. |
+| `nullable` | `boolean` | Whether the column is nullable. Default: `false`. |
+| `default` | `string` | Database-level `DEFAULT` value. |
+| `primary` | `boolean` | Marks the column as a primary key. |
+| `unique` | `boolean` | Creates a unique constraint. |
+| `select` | `boolean` | Whether the column is selected by default. Default: `true`. |
+| `insert` | `boolean` | Whether the value is set on first insert. Default: `true`. |
+| `update` | `boolean` | Whether the value is updated on save. Default: `true`. |
+| `comment` | `string` | Database column comment. |
+| `precision` | `number` | Precision for decimal columns. |
+| `scale` | `number` | Scale for decimal columns. |
+| `unsigned` | `boolean` | Adds `UNSIGNED` attribute (MySQL only). |
+| `charset` | `string` | Column character set. |
+| `collation` | `string` | Column collation. |
+| `enum` | `string[]\|AnyEnum` | Allowed values for `enum` columns. |
+| `enumName` | `string` | Name for the used enum. |
+| `array` | `boolean` | For PostgreSQL/CockroachDB array types (e.g. `int[]`). |
+| `transformer` | `object` | Marshal/unmarshal values between entity and database types. |
+| `utc` | `boolean` | Store and retrieve `date` values in UTC. Default: `false`. |
+
+<Note>
+Most column options are RDBMS-specific and are not available in MongoDB.
+</Note>
+
+## Entity options
+
+The `@Entity()` decorator accepts the following options:
+
+| Option | Description |
+|--------|-------------|
+| `name` | Custom table name. |
+| `database` | Database name on the server. |
+| `schema` | Schema name. |
+| `engine` | Table engine (MySQL/MariaDB only). |
+| `synchronize` | Whether to include this entity in schema synchronization. Default: `true`. |
+| `orderBy` | Default ordering for `find` operations. |
+| `withoutRowid` | Skip `ROWID` column (SQLite only). |
+| `comment` | Table comment. |
+
+## Entity-level constraints
+
+You can apply index, unique, check, and exclusion constraints directly on the entity class.
+
+### @Index
+
+Create an index on one or more columns:
+
+```typescript
+import { Entity, Index, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+@Index(["firstName", "lastName"])
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+}
+```
+
+### @Unique
+
+Create a unique constraint across multiple columns:
+
+```typescript
+import { Entity, Unique, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+@Unique(["firstName", "lastName"])
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+}
+```
+
+### @Check
+
+Create a check constraint with an SQL expression:
+
+```typescript
+import { Entity, Check, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+@Check(`"age" > 18`)
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    age: number
+}
+```
+
+### @Exclusion
+
+Create an exclusion constraint (PostgreSQL only):
+
+```typescript
+import { Entity, Exclusion, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+@Exclusion(`USING gist ("room" WITH =, tsrange("from", "to") WITH &&)`)
+export class MeetingRoom {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    room: string
+
+    @Column()
+    from: Date
+
+    @Column()
+    to: Date
+}
+```

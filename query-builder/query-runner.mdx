@@ -1,0 +1,122 @@
+---
+title: Query runner
+description: Use QueryRunner to acquire a dedicated database connection, execute raw queries, manage transactions manually, and release the connection back to the pool.
+---
+
+`QueryRunner` gives you a handle to a single database connection. Each new `QueryRunner` instance acquires one connection from the connection pool (for databases that support pooling). For databases without connection pools, it uses the data source's shared connection.
+
+## Creating a QueryRunner
+
+```typescript
+const queryRunner = dataSource.createQueryRunner()
+```
+
+## Executing queries
+
+A connection is acquired from the pool when you issue the first query:
+
+```typescript
+const queryRunner = dataSource.createQueryRunner()
+await queryRunner.query("SELECT 1")
+await queryRunner.release()
+```
+
+You can also acquire the connection explicitly with `connect()`:
+
+```typescript
+const queryRunner = dataSource.createQueryRunner()
+const clientConnection = await queryRunner.connect()
+await queryRunner.release()
+```
+
+## Releasing the connection
+
+<Warning>
+  Always release the `QueryRunner` when you are done with it. Failing to release returns the connection to the pool. After `release()` is called, the query runner can no longer be used.
+</Warning>
+
+```typescript
+await queryRunner.release()
+```
+
+## Using EntityManager on a QueryRunner
+
+`QueryRunner` exposes an `EntityManager` instance via `queryRunner.manager`. Use this to run entity operations on the same connection:
+
+```typescript
+let queryRunner: QueryRunner
+try {
+    queryRunner = dataSource.createQueryRunner()
+    await queryRunner.manager.update(
+        Employee,
+        { level: "junior" },
+        { bonus: 0.2 },
+    )
+    await queryRunner.manager.update(
+        Employee,
+        { level: "senior" },
+        { bonus: 0.1 },
+    )
+} catch (error) {
+    console.error(error)
+} finally {
+    await queryRunner.release()
+}
+```
+
+## Explicit resource management
+
+TypeScript 5.2+ supports the `using` keyword for automatic resource disposal. Declare the query runner with `await using` to have it released automatically when the scope ends:
+
+```typescript
+async function updateSalaries() {
+    await using queryRunner = dataSource.createQueryRunner()
+    await queryRunner.manager.update(
+        Employee,
+        { level: "junior" },
+        { bonus: 0.2 },
+    )
+    await queryRunner.manager.update(
+        Employee,
+        { level: "senior" },
+        { bonus: 0.1 },
+    )
+    // queryRunner is automatically released here
+}
+
+try {
+    await updateSalaries()
+} catch (error) {
+    console.error(error)
+}
+```
+
+## Manual transactions
+
+Use `QueryRunner` when you need precise control over transaction boundaries:
+
+```typescript
+const queryRunner = dataSource.createQueryRunner()
+
+try {
+    await queryRunner.startTransaction()
+
+    await queryRunner.manager.save(user)
+    await queryRunner.manager.save(profile)
+
+    await queryRunner.commitTransaction()
+} catch (err) {
+    await queryRunner.rollbackTransaction()
+    throw err
+} finally {
+    await queryRunner.release()
+}
+```
+
+<Tip>
+  For most transactional use cases, prefer `dataSource.transaction(async (manager) => { ... })` which handles commit, rollback, and release automatically. Use `QueryRunner` directly only when you need fine-grained control over the transaction lifecycle.
+</Tip>
+
+## Full API reference
+
+The complete `QueryRunner` API (including schema migration methods like `createTable`, `addColumn`, `createIndex`, etc.) is documented in the migrations API reference.

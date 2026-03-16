@@ -1,0 +1,124 @@
+---
+title: Validation
+description: Validate TypeORM entities using class-validator decorators and the validate() function before persisting data.
+---
+
+TypeORM does not include built-in validation, but it integrates cleanly with [class-validator](https://github.com/typestack/class-validator). You add validation decorators to your entity properties and call `validate()` before saving.
+
+## Installation
+
+```bash
+npm install class-validator
+```
+
+## Annotating entities
+
+Add `class-validator` decorators alongside your TypeORM column decorators:
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+import {
+    Contains,
+    IsInt,
+    Length,
+    IsEmail,
+    IsFQDN,
+    IsDate,
+    Min,
+    Max,
+} from "class-validator"
+
+@Entity()
+export class Post {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    @Length(10, 20)
+    title: string
+
+    @Column()
+    @Contains("hello")
+    text: string
+
+    @Column()
+    @IsInt()
+    @Min(0)
+    @Max(10)
+    rating: number
+
+    @Column()
+    @IsEmail()
+    email: string
+
+    @Column()
+    @IsFQDN()
+    site: string
+
+    @Column()
+    @IsDate()
+    createDate: Date
+}
+```
+
+## Running validation
+
+Call `validate()` from `class-validator` on your entity instance before saving. If validation fails, the `errors` array will contain one `ValidationError` per failing constraint:
+
+```typescript
+import { validate } from "class-validator"
+
+const post = new Post()
+post.title = "Hello"           // fails @Length(10, 20)
+post.text = "Not containing"   // fails @Contains("hello")
+post.rating = 11               // fails @Max(10)
+post.email = "google.com"      // fails @IsEmail()
+post.site = "googlecom"        // fails @IsFQDN()
+
+const errors = await validate(post)
+if (errors.length > 0) {
+    throw new Error(`Validation failed!`)
+} else {
+    await dataSource.manager.save(post)
+}
+```
+
+## Integrating validation in lifecycle hooks
+
+You can automatically validate before every insert by calling `validate()` inside a `@BeforeInsert` listener:
+
+```typescript
+import { validate } from "class-validator"
+import { Entity, PrimaryGeneratedColumn, Column, BeforeInsert } from "typeorm"
+import { Length, IsEmail } from "class-validator"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    @Length(2, 50)
+    name: string
+
+    @Column()
+    @IsEmail()
+    email: string
+
+    @BeforeInsert()
+    async validateEntity() {
+        const errors = await validate(this)
+        if (errors.length > 0) {
+            throw new Error(`Validation failed: ${errors}`)
+        }
+    }
+}
+```
+
+<Warning>
+  Throwing inside `@BeforeInsert` aborts the save operation, but it does **not** automatically roll back an outer transaction. If you are inside a `QueryRunner` transaction, handle the error and call `rollbackTransaction()` explicitly.
+</Warning>
+
+<Tip>
+  See the [class-validator documentation](https://github.com/typestack/class-validator) for the full list of available decorators such as `@IsUUID()`, `@IsUrl()`, `@IsOptional()`, `@ValidateNested()`, and many more.
+</Tip>

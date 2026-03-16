@@ -1,0 +1,251 @@
+---
+title: Relations FAQ
+description: Answers to common questions about working with TypeORM relations, including saving, loading, deleting, and avoiding common pitfalls.
+---
+
+<AccordionGroup>
+  <Accordion title="How do I create a self-referencing relation?">
+    Self-referencing relations point from an entity back to itself. They are useful for tree structures like category hierarchies.
+
+    ```typescript
+    import {
+        Entity,
+        PrimaryGeneratedColumn,
+        Column,
+        ManyToOne,
+        OneToMany,
+    } from "typeorm"
+
+    @Entity()
+    export class Category {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column()
+        title: string
+
+        @Column()
+        text: string
+
+        @ManyToOne((type) => Category, (category) => category.childCategories)
+        parentCategory: Category
+
+        @OneToMany((type) => Category, (category) => category.parentCategory)
+        childCategories: Category[]
+    }
+    ```
+
+    For full tree-structure support with dedicated tree methods, see [tree entities](/entity/tree-entities).
+  </Accordion>
+
+  <Accordion title="How do I access a relation ID without loading the full relation?">
+    When you load an entity without joining its relation, the relation object is not present — including its ID:
+
+    ```javascript
+    User {
+      id: 1,
+      name: "Umed"
+      // profileId is not available here
+    }
+    ```
+
+    To expose the foreign key ID without loading the full relation, add a `@Column` property with the same name as the generated foreign key column:
+
+    ```typescript
+    import {
+        Entity,
+        PrimaryGeneratedColumn,
+        Column,
+        OneToOne,
+        JoinColumn,
+    } from "typeorm"
+    import { Profile } from "./Profile"
+
+    @Entity()
+    export class User {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column()
+        name: string
+
+        @Column({ nullable: true })
+        profileId: number
+
+        @OneToOne((type) => Profile)
+        @JoinColumn()
+        profile: Profile
+    }
+    ```
+
+    Now loading a user without joining the profile still includes the `profileId`:
+
+    ```javascript
+    User {
+      id: 1,
+      name: "Umed",
+      profileId: 1
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="How do I load relations when querying entities?">
+    There are two ways to load relations:
+
+    **Using `relations` in `FindOptions`** (recommended for simple cases):
+
+    ```typescript
+    const users = await dataSource.getRepository(User).find({
+        relations: {
+            profile: true,
+            photos: true,
+            videos: true,
+        },
+    })
+    ```
+
+    **Using `QueryBuilder`** (recommended for complex queries with conditions, ordering, etc.):
+
+    ```typescript
+    const user = await dataSource
+        .getRepository(User)
+        .createQueryBuilder("user")
+        .leftJoinAndSelect("user.profile", "profile")
+        .leftJoinAndSelect("user.photos", "photo")
+        .leftJoinAndSelect("user.videos", "video")
+        .getMany()
+    ```
+
+    With `QueryBuilder` you can also use `innerJoinAndSelect` and add conditions on the joined relation.
+  </Accordion>
+
+  <Accordion title="Why should I avoid initializing relation properties?">
+    Initializing a relation array to `[]` in your entity class or constructor causes problems when saving:
+
+    ```typescript
+    @ManyToMany((type) => Category, (category) => category.questions)
+    @JoinTable()
+    categories: Category[] = [] // Dangerous!
+    ```
+
+    When TypeORM loads a `Question` from the database without the `categories` relation, the instance will have `categories: []`. When you then call `save` on this object, TypeORM sees an empty array and interprets it as "all categories have been removed" — removing all junction table rows for this question.
+
+    Without the initializer, the unloaded property is `undefined`, and TypeORM correctly leaves the relation untouched.
+
+    **Rule:** Do not initialize relation properties to `[]` or any other value, either inline or in the constructor.
+  </Accordion>
+
+  <Accordion title="How do I avoid creating a foreign key constraint?">
+    For performance or architectural reasons, you may want a logical relation without an actual database-level foreign key constraint. Set `createForeignKeyConstraints: false`:
+
+    ```typescript
+    import { Entity, PrimaryColumn, Column, ManyToOne } from "typeorm"
+    import { Person } from "./Person"
+
+    @Entity()
+    export class ActionLog {
+        @PrimaryColumn()
+        id: number
+
+        @Column()
+        date: Date
+
+        @Column()
+        action: string
+
+        @ManyToOne((type) => Person, {
+            createForeignKeyConstraints: false,
+        })
+        person: Person
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="How do I avoid circular import errors?">
+    When two entities import each other for a many-to-many relationship, you can end up with circular import issues. Use `import type` so the import is erased at compile time, and pass the relation target as a string:
+
+    ```typescript
+    import { Entity, PrimaryColumn, Column, ManyToMany } from "typeorm"
+    import type { Person } from "./Person"
+
+    @Entity()
+    export class ActionLog {
+        @PrimaryColumn()
+        id: number
+
+        @Column()
+        date: Date
+
+        @Column()
+        action: string
+
+        @ManyToMany("Person", (person: Person) => person.id)
+        person: Person
+    }
+    ```
+
+    ```typescript
+    import { Entity, PrimaryColumn, ManyToMany } from "typeorm"
+    import type { ActionLog } from "./Action"
+
+    @Entity()
+    export class Person {
+        @PrimaryColumn()
+        id: number
+
+        @ManyToMany("ActionLog", (actionLog: ActionLog) => actionLog.id)
+        log: ActionLog
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="How do I use cascade to automatically save related entities?">
+    Set `cascade: true` (or an array of operations) on the relation to avoid manually saving each related entity:
+
+    ```typescript
+    @ManyToMany((type) => Category, (category) => category.questions, {
+        cascade: true,
+    })
+    @JoinTable()
+    categories: Category[]
+    ```
+
+    With this, you only need to save the `Question` — TypeORM will automatically insert or update the related `Category` entities.
+
+    ```typescript
+    const category1 = new Category()
+    category1.name = "ORMs"
+
+    const question = new Question()
+    question.title = "How to ask questions?"
+    question.categories = [category1]
+    await dataSource.manager.save(question) // category1 is also saved automatically
+    ```
+
+    Available cascade options: `"insert"`, `"update"`, `"remove"`, `"soft-remove"`, `"recover"`.
+  </Accordion>
+
+  <Accordion title="How do I delete entities with foreign key constraints?">
+    If you try to delete an entity that is referenced by a foreign key in another table, the database will reject the operation with a constraint error.
+
+    Your options are:
+
+    1. **Use `onDelete: "CASCADE"` on the relation** to have the database automatically delete child rows:
+
+       ```typescript
+       @ManyToOne(() => User, { onDelete: "CASCADE" })
+       user: User
+       ```
+
+    2. **Use `onDelete: "SET NULL"` on the relation** to nullify child rows instead of deleting them:
+
+       ```typescript
+       @ManyToOne(() => User, { onDelete: "SET NULL", nullable: true })
+       user: User
+       ```
+
+    3. **Delete child records first**, then delete the parent.
+
+    4. **Use `createForeignKeyConstraints: false`** if you don't need the actual database-level constraint.
+  </Accordion>
+</AccordionGroup>

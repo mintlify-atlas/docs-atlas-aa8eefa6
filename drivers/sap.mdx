@@ -1,0 +1,113 @@
+---
+title: SAP HANA
+description: Install and configure the SAP HANA driver for TypeORM using @sap/hana-client, including connection options, pool configuration, and vector type support.
+---
+
+TypeORM uses `@sap/hana-client` to connect to SAP HANA databases.
+
+## Installation
+
+<CodeGroup>
+```bash npm
+npm install @sap/hana-client
+```
+```bash yarn
+yarn add @sap/hana-client
+```
+```bash pnpm
+pnpm add @sap/hana-client
+```
+</CodeGroup>
+
+<Note>
+  If you are using TypeORM 0.3.25 or earlier, `hdb-pool` is also required for connection pool management.
+</Note>
+
+## Basic configuration
+
+```typescript
+import { DataSource } from "typeorm"
+
+export default new DataSource({
+    type: "sap",
+    host: "localhost",
+    port: 30015,
+    username: "SYSTEM",
+    password: "password",
+    database: "HXE",
+})
+```
+
+## Data source options
+
+| Option | Description |
+|--------|-------------|
+| `host` | Hostname of the SAP HANA server. For example, `"localhost"`. |
+| `port` | Port number of the SAP HANA server. For example, `30015`. |
+| `username` | Username to connect with. For example, `"SYSTEM"`. |
+| `password` | Password to connect with. |
+| `database` | Name of the database to connect to. For example, `"HXE"`. |
+| `encrypt` | Whether to encrypt the connection. For example, `true`. |
+| `sslValidateCertificate` | Whether to validate the SSL certificate. |
+| `key` | Private key for the encrypted connection. |
+| `cert` | Public certificate for the encrypted connection. |
+| `ca` | Certificate authority for the encrypted connection. |
+| `driver` | Optional explicit `@sap/hana-client` module instance. If omitted, TypeORM loads it automatically. |
+
+### Pool configuration
+
+Configure the connection pool using the `pool` option:
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `pool.maxConnectedOrPooled` | `10` | Maximum active or idle connections in the pool. |
+| `pool.maxPooledIdleTime` | `30` | Time in seconds before an idle connection is closed. |
+| `pool.maxWaitTimeoutIfPoolExhausted` | `0` | Milliseconds to wait for a connection when the pool is exhausted. `0` means no wait. Requires `@sap/hana-client` >= 2.27. |
+| `pool.pingCheck` | `false` | Validate connections before use. |
+| `pool.poolCapacity` | no limit | Maximum number of connections kept available. |
+
+See the [SAP HANA Client Node.js Connection Properties](https://help.sap.com/docs/SAP_HANA_CLIENT/f1b440ded6144a54ada97ff95dac7adf/4fe9978ebac44f35b9369ef5a4a26f4c.html) documentation for additional `extra` properties.
+
+## Column types
+
+TypeORM's SAP HANA driver supports: `tinyint`, `smallint`, `integer`, `bigint`, `smalldecimal`, `decimal`, `real`, `double`, `date`, `time`, `seconddate`, `timestamp`, `boolean`, `char`, `nchar`, `varchar`, `nvarchar`, `text`, `alphanum`, `shorttext`, `array`, `varbinary`, `blob`, `clob`, `nclob`, `st_geometry`, `st_point`, `real_vector`, `half_vector`.
+
+SAP HANA 2.0 and SAP HANA Cloud support slightly different data types:
+- [SAP HANA 2.0 Data Types](https://help.sap.com/docs/SAP_HANA_PLATFORM/4fe29514fd584807ac9f2a04f6754767/20a1569875191014b507cf392724b7eb.html?locale=en-US)
+- [SAP HANA Cloud Data Types](https://help.sap.com/docs/hana-cloud-database/sap-hana-cloud-sap-hana-database-sql-reference-guide/data-types)
+
+Some data types deprecated or removed in SAP HANA Cloud are automatically converted to the nearest available alternative.
+
+## Vector types
+
+The `real_vector` and `half_vector` data types were introduced in SAP HANA Cloud (2024Q1 and 2025Q2 respectively) and require a supported version of `@sap/hana-client`.
+
+For cross-database compatibility, TypeORM also provides aliases:
+- `vector` — alias for `real_vector` (4-byte floats)
+- `halfvec` — alias for `half_vector` (2-byte floats, more memory-efficient)
+
+```typescript
+@Entity()
+export class Document {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    // SAP HANA native type names
+    @Column("real_vector", { length: 1536 })
+    embedding: Buffer | number[]
+
+    @Column("half_vector", { length: 768 })
+    reduced_embedding: Buffer | number[]
+
+    // Cross-database aliases (recommended)
+    @Column("vector", { length: 1536 })
+    universal_embedding: Buffer | number[]
+
+    @Column("halfvec", { length: 768 })
+    universal_reduced_embedding: Buffer | number[]
+}
+```
+
+By default, the client returns vector values as a `Buffer` in `fvecs`/`hvecs` format. To receive `number[]` arrays instead, add `{ extra: { vectorOutputType: "Array" } }` to your connection options.
+
+Use the appropriate [SAP HANA vector functions](https://help.sap.com/docs/hana-cloud-database/sap-hana-cloud-sap-hana-database-sql-reference-guide/vector-functions) for similarity searches.

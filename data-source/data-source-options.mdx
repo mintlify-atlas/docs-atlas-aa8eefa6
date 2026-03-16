@@ -1,0 +1,191 @@
+---
+title: "Data Source Options"
+description: "Full reference for all DataSourceOptions fields used to configure a TypeORM DataSource"
+---
+
+`DataSourceOptions` is the configuration object you pass when constructing a `DataSource`. The `type` field is the only universally required field — the remaining available options depend on the database driver you choose.
+
+## Example
+
+```typescript
+import { DataSource } from "typeorm"
+import { Post, Category } from "./entities"
+
+const AppDataSource = new DataSource({
+    type: "postgres",
+    host: "localhost",
+    port: 5432,
+    username: "test",
+    password: "test",
+    database: "test",
+    logging: true,
+    synchronize: true,
+    entities: [Post, Category],
+    subscribers: [],
+    migrations: [],
+})
+```
+
+## Common Options
+
+These options are available for all (or most) database drivers.
+
+<ParamField path="type" type="string" required>
+  The database engine to connect to. Must be one of:
+  `"mysql"`, `"postgres"`, `"cockroachdb"`, `"sap"`, `"spanner"`, `"mariadb"`,
+  `"cordova"`, `"react-native"`, `"nativescript"`, `"sqljs"`, `"oracle"`,
+  `"mssql"`, `"mongodb"`, `"aurora-mysql"`, `"aurora-postgres"`, `"expo"`,
+  `"better-sqlite3"`, `"capacitor"`.
+</ParamField>
+
+<ParamField path="entities" type="(Function | EntitySchema | string)[]">
+  Entity classes, EntitySchema classes, and/or glob directory paths to load and register with this data source.
+
+  ```typescript
+  entities: [Post, Category, "entities/*.js", "modules/**/entities/*.js"]
+  ```
+</ParamField>
+
+<ParamField path="subscribers" type="(Function | string)[]">
+  Subscriber classes and/or glob directory paths to register with this data source.
+
+  ```typescript
+  subscribers: [PostSubscriber, "subscribers/*.js"]
+  ```
+</ParamField>
+
+<ParamField path="migrations" type="(Function | string)[]">
+  Migration classes and/or glob directory paths to register with this data source.
+
+  ```typescript
+  migrations: ["migrations/*.js"]
+  ```
+</ParamField>
+
+<ParamField path="logging" type="boolean | string[]">
+  Enables query and error logging when set to `true`.
+  Pass an array to enable specific log categories:
+  `"query"`, `"error"`, `"schema"`, `"warn"`, `"info"`, `"log"`.
+
+  ```typescript
+  logging: ["query", "error"]
+  ```
+</ParamField>
+
+<ParamField path="logger" type="string | Logger">
+  Logger implementation to use. Built-in options: `"advanced-console"` (default), `"formatted-console"`, `"simple-console"`, `"file"`. You can also pass a custom class implementing the `Logger` interface.
+</ParamField>
+
+<ParamField path="maxQueryExecutionTime" type="number">
+  Logs any query that exceeds this execution time (in milliseconds).
+</ParamField>
+
+<ParamField path="poolSize" type="number">
+  Maximum number of active connections in the pool.
+</ParamField>
+
+<ParamField path="synchronize" type="boolean">
+  Automatically creates or updates the database schema on every application launch to match your entities.
+
+  <Warning>
+    **Do not use `synchronize: true` in production.** It can drop columns or tables and cause permanent data loss. Use [migrations](/migrations/why-migrations) instead.
+  </Warning>
+</ParamField>
+
+<ParamField path="dropSchema" type="boolean">
+  Drops the entire schema each time the data source initializes. Useful for resetting state in tests.
+
+  <Warning>
+    **Never use in production.** All data will be lost.
+  </Warning>
+</ParamField>
+
+<ParamField path="migrationsRun" type="boolean">
+  Automatically runs all pending migrations on every application launch.
+</ParamField>
+
+<ParamField path="migrationsTableName" type="string">
+  Name of the database table that stores migration execution history. Defaults to `"migrations"`.
+</ParamField>
+
+<ParamField path="migrationsTransactionMode" type="'all' | 'none' | 'each'">
+  Controls the transaction mode used when running migrations.
+  - `"all"` (default) — wraps all migrations in a single transaction.
+  - `"each"` — wraps each migration in its own transaction.
+  - `"none"` — no transaction wrapping.
+</ParamField>
+
+<ParamField path="metadataTableName" type="string">
+  Name of the table that stores TypeORM metadata. Defaults to `"typeorm_metadata"`.
+</ParamField>
+
+<ParamField path="namingStrategy" type="NamingStrategyInterface">
+  A custom naming strategy instance used to determine table and column names in the database.
+</ParamField>
+
+<ParamField path="entityPrefix" type="string">
+  Prefix applied to all table (or collection) names on this data source.
+</ParamField>
+
+<ParamField path="entitySkipConstructor" type="boolean">
+  When `true`, TypeORM skips calling entity constructors when deserializing rows from the database. Note that private properties and constructor-set defaults will not behave as expected when this is enabled.
+</ParamField>
+
+<ParamField path="extra" type="object">
+  Extra options passed directly to the underlying database driver. Use this for driver-specific settings not covered by TypeORM's options.
+</ParamField>
+
+<ParamField path="cache" type="boolean | object">
+  Enables query result caching. Pass `true` to use defaults, or pass a configuration object to customize the cache provider and options.
+</ParamField>
+
+<ParamField path="isolateWhereStatements" type="boolean">
+  When `true`, automatically wraps each `WHERE` clause in parentheses. This prevents ambiguous operator precedence in compound conditions.
+
+  ```typescript
+  // With isolateWhereStatements: true:
+  // .where("user.firstName = :q OR user.lastName = :q")
+  // generates: WHERE (user.firstName = ? OR user.lastName = ?)
+  ```
+</ParamField>
+
+<ParamField path="invalidWhereValuesBehavior" type="object">
+  Controls how `null` and `undefined` values are handled in `WHERE` conditions for high-level operations (`find`, repository methods, EntityManager methods). Does **not** affect QueryBuilder's `.where()` directly.
+
+  ```typescript
+  invalidWhereValuesBehavior: {
+      null: 'ignore' | 'sql-null' | 'throw',     // default: 'throw'
+      undefined: 'ignore' | 'throw',              // default: 'throw'
+  }
+  ```
+
+  - `null: 'ignore'` — skips null properties in WHERE conditions.
+  - `null: 'sql-null'` — transforms JavaScript `null` into a SQL `IS NULL` check.
+  - `null: 'throw'` (default) — throws a `TypeORMError` when null is encountered.
+  - `undefined: 'ignore'` — skips undefined properties in WHERE conditions.
+  - `undefined: 'throw'` (default) — throws a `TypeORMError` when undefined is encountered.
+
+  See [Null and Undefined Handling](./null-and-undefined-handling) for detailed examples.
+</ParamField>
+
+## MySQL / MariaDB Example
+
+```typescript
+new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+    logging: true,
+    synchronize: true,
+    entities: [__dirname + "/entities/**/*{.js,.ts}"],
+    subscribers: [__dirname + "/subscribers/**/*{.js,.ts}"],
+    migrations: [__dirname + "/migrations/**/*{.js,.ts}"],
+})
+```
+
+<Note>
+  Each database driver exposes additional driver-specific options (host, port, ssl, replication, etc.). Refer to the documentation for your specific driver for the full list.
+</Note>

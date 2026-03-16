@@ -1,0 +1,457 @@
+---
+title: Find options
+description: Use FindOptions and FindOptionsWhere to filter, sort, paginate, and join entities in repository and EntityManager find* methods without writing raw SQL.
+---
+
+All `find*` methods on `Repository` and `EntityManager` accept a `FindOptions` object that lets you filter, sort, paginate, and load relations without writing a `QueryBuilder`.
+
+## Basic options
+
+### `select`
+
+Specifies which properties to include in the result:
+
+```typescript
+userRepository.find({
+    select: {
+        firstName: true,
+        lastName: true,
+    },
+})
+```
+
+```sql
+SELECT "firstName", "lastName" FROM "user"
+```
+
+### `relations`
+
+Loads related entities using LEFT JOINs. Nested relations are supported:
+
+```typescript
+userRepository.find({
+    relations: {
+        profile: true,
+        photos: true,
+        videos: {
+            videoAttributes: true,
+        },
+    },
+})
+```
+
+```sql
+SELECT * FROM "user"
+LEFT JOIN "profile" ON "profile"."id" = "user"."profileId"
+LEFT JOIN "photos" ON "photos"."id" = "user"."photoId"
+LEFT JOIN "videos" ON "videos"."id" = "user"."videoId"
+LEFT JOIN "video_attributes" ON "video_attributes"."id" = "videos"."video_attributesId"
+```
+
+### `where`
+
+Filters results using conditions. Multiple properties in the same object are AND'd; an array of objects are OR'd:
+
+<CodeGroup>
+
+```typescript AND conditions
+userRepository.find({
+    where: {
+        firstName: "Timber",
+        lastName: "Saw",
+    },
+})
+// WHERE "firstName" = 'Timber' AND "lastName" = 'Saw'
+```
+
+```typescript OR conditions
+userRepository.find({
+    where: [
+        { firstName: "Timber", lastName: "Saw" },
+        { firstName: "Stan", lastName: "Lee" },
+    ],
+})
+// WHERE ("firstName" = 'Timber' AND "lastName" = 'Saw') OR ("firstName" = 'Stan' AND "lastName" = 'Lee')
+```
+
+```typescript Nested relation condition
+userRepository.find({
+    relations: { project: true },
+    where: {
+        project: {
+            name: "TypeORM",
+            initials: "TORM",
+        },
+    },
+})
+```
+
+</CodeGroup>
+
+### `order`
+
+Sorts results by one or more columns:
+
+```typescript
+userRepository.find({
+    order: {
+        name: "ASC",
+        id: "DESC",
+    },
+})
+```
+
+```sql
+SELECT * FROM "user" ORDER BY "name" ASC, "id" DESC
+```
+
+### `skip` and `take`
+
+Paginate results using offset and limit. Use these together:
+
+```typescript
+userRepository.find({
+    order: { columnName: "ASC" },
+    skip: 0,
+    take: 10,
+})
+```
+
+```sql
+SELECT * FROM "user" ORDER BY "columnName" ASC LIMIT 10 OFFSET 0
+```
+
+<Warning>
+  When using MSSQL, you must provide an `order` clause when using `take` or `skip`, otherwise you'll receive: `'Invalid usage of the option NEXT in the FETCH statement.'`
+</Warning>
+
+### `withDeleted`
+
+Includes soft-deleted entities (those with a `@DeleteDateColumn` set). Soft-deleted entities are excluded by default:
+
+```typescript
+userRepository.find({
+    withDeleted: true,
+})
+```
+
+### `cache`
+
+Caches the query result. Accepts `true`, a duration in milliseconds, or an object with `id` and `milliseconds`:
+
+```typescript
+userRepository.find({ cache: true })
+userRepository.find({ cache: 60000 })
+userRepository.find({ cache: { id: "users_admins", milliseconds: 25000 } })
+```
+
+### `lock`
+
+Applies a database lock. Only available in `findOne` and `findOneBy`:
+
+```typescript
+// Optimistic lock
+userRepository.findOne({
+    where: { id: 1 },
+    lock: { mode: "optimistic", version: 1 },
+})
+
+// Pessimistic lock
+userRepository.findOne({
+    where: { id: 1 },
+    lock: {
+        mode: "pessimistic_write",
+        onLocked: "nowait",
+    },
+})
+```
+
+Supported lock modes:
+
+| Mode | Description |
+|------|-------------|
+| `optimistic` | Checks a `version` or `Date` against `@VersionColumn` or `@UpdateDateColumn` |
+| `pessimistic_read` | Acquires a shared read lock |
+| `pessimistic_write` | Acquires an exclusive write lock |
+| `dirty_read` | Reads without locking (SQL Server only) |
+| `for_no_key_update` | PostgreSQL/CockroachDB only |
+| `for_key_share` | PostgreSQL/CockroachDB only |
+
+## Complete example
+
+```typescript
+userRepository.find({
+    select: {
+        firstName: true,
+        lastName: true,
+    },
+    relations: {
+        profile: true,
+        photos: true,
+        videos: true,
+    },
+    where: {
+        firstName: "Timber",
+        lastName: "Saw",
+        profile: { userName: "tshaw" },
+    },
+    order: {
+        name: "ASC",
+        id: "DESC",
+    },
+    lock: {
+        mode: "pessimistic_write",
+        onLocked: "nowait",
+    },
+    skip: 5,
+    take: 10,
+    cache: true,
+})
+```
+
+## Find operators
+
+TypeORM provides built-in operators for building complex `where` conditions.
+
+### Comparison operators
+
+<AccordionGroup>
+  <Accordion title="Equal">
+    ```typescript
+    import { Equal } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        title: Equal("About #2"),
+    })
+    // WHERE "title" = 'About #2'
+    ```
+  </Accordion>
+  <Accordion title="Not">
+    ```typescript
+    import { Not } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        title: Not("About #1"),
+    })
+    // WHERE "title" != 'About #1'
+    ```
+  </Accordion>
+  <Accordion title="LessThan">
+    ```typescript
+    import { LessThan } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        likes: LessThan(10),
+    })
+    // WHERE "likes" < 10
+    ```
+  </Accordion>
+  <Accordion title="LessThanOrEqual">
+    ```typescript
+    import { LessThanOrEqual } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        likes: LessThanOrEqual(10),
+    })
+    // WHERE "likes" <= 10
+    ```
+  </Accordion>
+  <Accordion title="MoreThan">
+    ```typescript
+    import { MoreThan } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        likes: MoreThan(10),
+    })
+    // WHERE "likes" > 10
+    ```
+  </Accordion>
+  <Accordion title="MoreThanOrEqual">
+    ```typescript
+    import { MoreThanOrEqual } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        likes: MoreThanOrEqual(10),
+    })
+    // WHERE "likes" >= 10
+    ```
+  </Accordion>
+  <Accordion title="Between">
+    ```typescript
+    import { Between } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        likes: Between(1, 10),
+    })
+    // WHERE "likes" BETWEEN 1 AND 10
+    ```
+  </Accordion>
+  <Accordion title="In">
+    ```typescript
+    import { In } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        title: In(["About #2", "About #3"]),
+    })
+    // WHERE "title" IN ('About #2','About #3')
+    ```
+  </Accordion>
+  <Accordion title="Any (PostgreSQL)">
+    ```typescript
+    import { Any } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        title: Any(["About #2", "About #3"]),
+    })
+    // WHERE "title" = ANY(['About #2','About #3'])
+    ```
+  </Accordion>
+  <Accordion title="IsNull">
+    ```typescript
+    import { IsNull } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        title: IsNull(),
+    })
+    // WHERE "title" IS NULL
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### String operators
+
+<AccordionGroup>
+  <Accordion title="Like">
+    ```typescript
+    import { Like } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        title: Like("%out #%"),
+    })
+    // WHERE "title" LIKE '%out #%'
+    ```
+  </Accordion>
+  <Accordion title="ILike (case-insensitive)">
+    ```typescript
+    import { ILike } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        title: ILike("%out #%"),
+    })
+    // WHERE "title" ILIKE '%out #%'
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### Array operators (PostgreSQL)
+
+<AccordionGroup>
+  <Accordion title="ArrayContains">
+    ```typescript
+    import { ArrayContains } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        categories: ArrayContains(["TypeScript"]),
+    })
+    // WHERE "categories" @> '{TypeScript}'
+    ```
+  </Accordion>
+  <Accordion title="ArrayContainedBy">
+    ```typescript
+    import { ArrayContainedBy } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        categories: ArrayContainedBy(["TypeScript"]),
+    })
+    // WHERE "categories" <@ '{TypeScript}'
+    ```
+  </Accordion>
+  <Accordion title="ArrayOverlap">
+    ```typescript
+    import { ArrayOverlap } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        categories: ArrayOverlap(["TypeScript"]),
+    })
+    // WHERE "categories" && '{TypeScript}'
+    ```
+  </Accordion>
+  <Accordion title="JsonContains (PostgreSQL/CockroachDB)">
+    ```typescript
+    import { JsonContains } from "typeorm"
+    
+    const loadedPosts = await dataSource.getRepository(Post).findBy({
+        metadata: JsonContains({ author: { name: "John" } }),
+    })
+    // WHERE "metadata" ::jsonb @> '{"author":{"name":"John"}}'
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### Raw SQL operator
+
+Use `Raw` when no built-in operator fits your use case:
+
+```typescript
+import { Raw } from "typeorm"
+
+// Raw expression on the right-hand side
+const loadedPosts = await dataSource.getRepository(Post).findBy({
+    likes: Raw("dislikes - 4"),
+})
+// WHERE "likes" = "dislikes" - 4
+
+// Full custom condition with alias
+const loadedPosts = await dataSource.getRepository(Post).findBy({
+    currentDate: Raw((alias) => `${alias} > NOW()`),
+})
+// WHERE "currentDate" > NOW()
+
+// With bound parameters to avoid SQL injection
+const loadedPosts = await dataSource.getRepository(Post).findBy({
+    currentDate: Raw((alias) => `${alias} > :date`, { date: "2020-10-06" }),
+})
+// WHERE "currentDate" > '2020-10-06'
+
+// With array binding using spread syntax
+const loadedPosts = await dataSource.getRepository(Post).findBy({
+    title: Raw((alias) => `${alias} IN (:...titles)`, {
+        titles: [
+            "Go To Statement Considered Harmful",
+            "Structured Programming",
+        ],
+    }),
+})
+```
+
+## Combining operators
+
+You can combine operators using `Not`, `Or`, and `And`:
+
+```typescript
+import { Not, MoreThan, Equal } from "typeorm"
+
+const loadedPosts = await dataSource.getRepository(Post).findBy({
+    likes: Not(MoreThan(10)),
+    title: Not(Equal("About #2")),
+})
+// WHERE NOT("likes" > 10) AND NOT("title" = 'About #2')
+```
+
+```typescript
+import { Or, Equal, ILike } from "typeorm"
+
+const loadedPosts = await dataSource.getRepository(Post).findBy({
+    title: Or(Equal("About #2"), ILike("About%")),
+})
+// WHERE "title" = 'About #2' OR "title" ILIKE 'About%'
+```
+
+```typescript
+import { And, Not, Equal, ILike } from "typeorm"
+
+const loadedPosts = await dataSource.getRepository(Post).findBy({
+    title: And(Not(Equal("About #2")), ILike("%About%")),
+})
+// WHERE NOT("title" = 'About #2') AND "title" ILIKE '%About%'
+```

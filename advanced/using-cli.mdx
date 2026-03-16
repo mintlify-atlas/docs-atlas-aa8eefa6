@@ -1,0 +1,229 @@
+---
+title: Using the CLI
+description: Use the TypeORM CLI to initialize projects, generate and run migrations, sync schemas, and scaffold entities and subscribers.
+---
+
+The TypeORM CLI provides commands for common database and code-generation tasks. You can run it with a globally installed `typeorm` binary, with `npx typeorm`, or through an npm script.
+
+## Installation
+
+<Tabs>
+  <Tab title="JavaScript projects">
+    Install TypeORM globally:
+
+    ```bash
+    npm install -g typeorm
+    ```
+
+    Or use `npx` without installing:
+
+    ```bash
+    npx typeorm <command>
+    ```
+  </Tab>
+  <Tab title="TypeScript projects (CommonJS)">
+    Install `ts-node` as a dev dependency:
+
+    ```bash
+    npm install ts-node --save-dev
+    ```
+
+    Add a script to `package.json`:
+
+    ```json
+    {
+        "scripts": {
+            "typeorm": "typeorm-ts-node-commonjs"
+        }
+    }
+    ```
+
+    Run CLI commands via:
+
+    ```bash
+    npm run typeorm migration:run -- -d path-to-datasource-config
+    ```
+  </Tab>
+  <Tab title="TypeScript projects (ESM)">
+    Install `ts-node` as a dev dependency:
+
+    ```bash
+    npm install ts-node --save-dev
+    ```
+
+    Add a script to `package.json`:
+
+    ```json
+    {
+        "scripts": {
+            "typeorm": "typeorm-ts-node-esm"
+        }
+    }
+    ```
+
+    Run CLI commands via:
+
+    ```bash
+    npm run typeorm migration:run -- -d path-to-datasource-config
+    ```
+  </Tab>
+</Tabs>
+
+<Note>
+  The following sections use `typeorm` as the command prefix. Replace it with `npx typeorm` or `npm run typeorm` depending on your setup.
+</Note>
+
+## Initializing a new project
+
+Scaffold a complete TypeORM project structure in the current directory:
+
+```bash
+typeorm init
+```
+
+This generates:
+- `.gitignore`
+- `package.json`
+- `README.md`
+- `tsconfig.json`
+- `src/entity/User.ts`
+- `src/index.ts`
+
+Then run `npm install` to install dependencies and `npm start` to run the app.
+
+### Init options
+
+| Flag | Description |
+|---|---|
+| `--name <name>` | Create the project in a subdirectory with the given name |
+| `--database <db>` | Pre-configure for a specific database (e.g. `mssql`, `postgres`) |
+| `--module esm` | Generate an ESM-based project |
+| `--express` | Include an Express application skeleton |
+| `--docker` | Generate a `docker-compose.yml` file |
+
+Examples:
+
+```bash
+typeorm init --name my-project --database postgres
+typeorm init --name my-project --module esm
+typeorm init --name my-project --express
+typeorm init --docker
+```
+
+## Entity and subscriber scaffolding
+
+### Create a new entity
+
+```bash
+typeorm entity:create src/entity/User
+```
+
+This creates a new entity file at the specified path with a basic entity skeleton.
+
+### Create a new subscriber
+
+```bash
+typeorm subscriber:create src/subscriber/UserSubscriber
+```
+
+This creates a new subscriber file at the specified path.
+
+## Migration commands
+
+All migration commands require a path to your DataSource config file via the `-d` flag.
+
+<AccordionGroup>
+  <Accordion title="migration:create — Create an empty migration">
+    Creates a blank migration file you can fill in manually:
+
+    ```bash
+    typeorm migration:create src/migration/CreateUsersTable
+    ```
+  </Accordion>
+  <Accordion title="migration:generate — Generate migration from entity changes">
+    Compares your entities against the current database schema and generates a migration file with the required changes:
+
+    ```bash
+    typeorm migration:generate src/migration/AddUserEmail -d src/data-source.ts
+    ```
+  </Accordion>
+  <Accordion title="migration:run — Execute pending migrations">
+    Runs all migrations that have not yet been applied:
+
+    ```bash
+    typeorm migration:run -d src/data-source.ts
+    ```
+  </Accordion>
+  <Accordion title="migration:revert — Revert the last migration">
+    Rolls back the most recently applied migration:
+
+    ```bash
+    typeorm migration:revert -d src/data-source.ts
+    ```
+  </Accordion>
+  <Accordion title="migration:show — Show migration status">
+    Lists all migrations and whether each has been applied:
+
+    ```bash
+    typeorm migration:show -d src/data-source.ts
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Schema commands
+
+### Sync the database schema
+
+Synchronizes your entity definitions with the database schema:
+
+```bash
+typeorm schema:sync
+```
+
+<Warning>
+  Running `schema:sync` in production can cause data loss. Preview the SQL first using `schema:log`.
+</Warning>
+
+### Preview schema sync SQL
+
+Shows the SQL queries that `schema:sync` would execute, without running them:
+
+```bash
+typeorm schema:log
+```
+
+### Drop the database schema
+
+Completely removes all tables and data from the database:
+
+```bash
+typeorm schema:drop -- -d src/data-source.ts
+```
+
+<Warning>
+  This is irreversible and removes all data. Do not run in production unless you intend to wipe the database.
+</Warning>
+
+## Utility commands
+
+### Run a raw SQL query
+
+```bash
+typeorm query "SELECT * FROM users"
+```
+
+### Clear the query result cache
+
+If you use `QueryBuilder` caching, clear all cached results with:
+
+```bash
+typeorm cache:clear
+```
+
+### Check installed version
+
+Prints both the local and global TypeORM versions:
+
+```bash
+typeorm version
+```

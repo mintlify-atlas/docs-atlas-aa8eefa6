@@ -1,0 +1,188 @@
+---
+title: One-to-one relations
+description: Define one-to-one relations between TypeORM entities using @OneToOne and @JoinColumn, with unidirectional and bidirectional examples.
+---
+
+A one-to-one relation is where entity A contains exactly one instance of entity B, and entity B belongs to exactly one instance of entity A.
+
+For example, a `User` can have one `Profile`, and each `Profile` belongs to exactly one `User`.
+
+## Setting up a one-to-one relation
+
+<Steps>
+  <Step title="Define the target entity">
+    ```typescript
+    import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+    @Entity()
+    export class Profile {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column()
+        gender: string
+
+        @Column()
+        photo: string
+    }
+    ```
+  </Step>
+
+  <Step title="Add @OneToOne and @JoinColumn to the owning entity">
+    ```typescript
+    import {
+        Entity,
+        PrimaryGeneratedColumn,
+        Column,
+        OneToOne,
+        JoinColumn,
+    } from "typeorm"
+    import { Profile } from "./Profile"
+
+    @Entity()
+    export class User {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column()
+        name: string
+
+        @OneToOne(() => Profile)
+        @JoinColumn()
+        profile: Profile
+    }
+    ```
+  </Step>
+</Steps>
+
+This produces the following tables:
+
+```
++-------------+--------------+----------------------------+
+|                        profile                          |
++-------------+--------------+----------------------------+
+| id          | int          | PRIMARY KEY AUTO_INCREMENT |
+| gender      | varchar(255) |                            |
+| photo       | varchar(255) |                            |
++-------------+--------------+----------------------------+
+
++-------------+--------------+----------------------------+
+|                          user                           |
++-------------+--------------+----------------------------+
+| id          | int          | PRIMARY KEY AUTO_INCREMENT |
+| name        | varchar(255) |                            |
+| profileId   | int          | FOREIGN KEY                |
++-------------+--------------+----------------------------+
+```
+
+<Note>
+`@JoinColumn` must be placed on exactly one side of the relation — the side whose table will contain the foreign key column (`profileId` in this case).
+</Note>
+
+## Saving a one-to-one relation
+
+```typescript
+const profile = new Profile()
+profile.gender = "male"
+profile.photo = "me.jpg"
+await dataSource.manager.save(profile)
+
+const user = new User()
+user.name = "Joe Smith"
+user.profile = profile
+await dataSource.manager.save(user)
+```
+
+<Tip>
+With `cascade: true` on the relation, you can save both entities with a single `save` call.
+</Tip>
+
+## Loading a one-to-one relation
+
+Relations are not loaded by default. Use `relations` in `FindOptions` or `QueryBuilder`:
+
+<CodeGroup>
+
+```typescript FindOptions
+const users = await dataSource.getRepository(User).find({
+    relations: {
+        profile: true,
+    },
+})
+```
+
+```typescript QueryBuilder
+const users = await dataSource
+    .getRepository(User)
+    .createQueryBuilder("user")
+    .leftJoinAndSelect("user.profile", "profile")
+    .getMany()
+```
+
+</CodeGroup>
+
+<Note>
+If you set `eager: true` on the relation, the profile is loaded automatically with every `find*` call. Eager loading is disabled in `QueryBuilder` — use `leftJoinAndSelect` instead.
+</Note>
+
+## Bidirectional one-to-one relations
+
+In the example above, the relation is **unidirectional** — you can navigate from `User` to `Profile`, but not the reverse. To make it bidirectional, add `@OneToOne` to `Profile` as well:
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column, OneToOne } from "typeorm"
+import { User } from "./User"
+
+@Entity()
+export class Profile {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    gender: string
+
+    @Column()
+    photo: string
+
+    @OneToOne(() => User, (user) => user.profile) // specify inverse side
+    user: User
+}
+```
+
+```typescript
+import {
+    Entity,
+    PrimaryGeneratedColumn,
+    Column,
+    OneToOne,
+    JoinColumn,
+} from "typeorm"
+import { Profile } from "./Profile"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @OneToOne(() => Profile, (profile) => profile.user) // specify inverse side
+    @JoinColumn()
+    profile: Profile
+}
+```
+
+<Note>
+`@JoinColumn` is only placed on one side — the side that owns the foreign key. The inverse side does not have `@JoinColumn`.
+</Note>
+
+With a bidirectional relation, you can join from either side using `QueryBuilder`:
+
+```typescript
+const profiles = await dataSource
+    .getRepository(Profile)
+    .createQueryBuilder("profile")
+    .leftJoinAndSelect("profile.user", "user")
+    .getMany()
+```

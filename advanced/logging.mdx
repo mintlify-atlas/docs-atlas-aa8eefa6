@@ -1,0 +1,245 @@
+---
+title: Logging
+description: Configure TypeORM query logging, choose from built-in loggers, log slow queries, and implement a custom logger.
+---
+
+TypeORM can log queries, errors, schema changes, and internal messages to help you debug and monitor your application.
+
+## Enabling logging
+
+Set `logging: true` in your `DataSourceOptions` to log all queries and errors:
+
+```typescript
+const dataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+    logging: true,
+})
+```
+
+To enable all log types at once, use `"all"`:
+
+```typescript
+{
+    logging: "all"
+}
+```
+
+## Logging specific event types
+
+Pass an array of log type strings to enable only the categories you care about:
+
+```typescript
+{
+    logging: ["query", "error"]
+}
+```
+
+| Type | What is logged |
+|---|---|
+| `"query"` | Every SQL query executed |
+| `"error"` | All failed queries and errors |
+| `"schema"` | Schema build process |
+| `"warn"` | Internal ORM warnings |
+| `"info"` | Internal ORM informative messages |
+| `"log"` | Internal ORM log messages |
+| `"migration"` | Migration events |
+
+To log only errors:
+
+```typescript
+{
+    logging: ["error"]
+}
+```
+
+## Logging slow queries
+
+Set `maxQueryExecutionTime` (in milliseconds) to automatically log any query that exceeds the threshold:
+
+```typescript
+{
+    maxQueryExecutionTime: 1000  // log queries that take more than 1 second
+}
+```
+
+<Tip>
+  Slow query logging is always enabled regardless of the `logging` option — as long as `maxQueryExecutionTime` is set.
+</Tip>
+
+## Built-in loggers
+
+Control which logger TypeORM uses with the `logger` option:
+
+<CardGroup cols={2}>
+  <Card title="advanced-console" icon="terminal">
+    The default logger. Outputs colorized, syntax-highlighted messages to the console.
+  </Card>
+  <Card title="simple-console" icon="terminal">
+    Same as `advanced-console` but without color highlighting — useful if your terminal doesn't handle ANSI codes.
+  </Card>
+  <Card title="formatted-console" icon="list">
+    Like `advanced-console` but formats SQL queries for readability using `@sqltools/formatter`.
+  </Card>
+  <Card title="file" icon="file">
+    Writes all logs to `ormlogs.log` in the root of your project (next to `package.json`).
+  </Card>
+  <Card title="debug" icon="bug">
+    Uses the `debug` package. Set `DEBUG=typeorm:*` in your environment to activate it. The `logging` option has no effect on this logger.
+  </Card>
+</CardGroup>
+
+Example — write logs to a file:
+
+```typescript
+{
+    logging: true,
+    logger: "file"
+}
+```
+
+## Custom logger
+
+You can provide your own logger by implementing the `Logger` interface or extending the `AbstractLogger` class.
+
+### Implementing the Logger interface
+
+The `Logger` interface requires these methods:
+
+```typescript
+import { Logger, QueryRunner } from "typeorm"
+
+export class MyCustomLogger implements Logger {
+    logQuery(query: string, parameters?: any[], queryRunner?: QueryRunner) {
+        // log SQL queries
+    }
+
+    logQueryError(
+        error: string | Error,
+        query: string,
+        parameters?: any[],
+        queryRunner?: QueryRunner,
+    ) {
+        // log failed queries
+    }
+
+    logQuerySlow(
+        time: number,
+        query: string,
+        parameters?: any[],
+        queryRunner?: QueryRunner,
+    ) {
+        // log slow queries
+    }
+
+    logSchemaBuild(message: string, queryRunner?: QueryRunner) {
+        // log schema build events
+    }
+
+    logMigration(message: string, queryRunner?: QueryRunner) {
+        // log migration events
+    }
+
+    log(level: "log" | "info" | "warn", message: any, queryRunner?: QueryRunner) {
+        // log general messages
+    }
+}
+```
+
+### Extending AbstractLogger
+
+`AbstractLogger` implements all the routing logic. You only need to implement `writeLog`:
+
+```typescript
+import { AbstractLogger, LogLevel, LogMessage, QueryRunner } from "typeorm"
+
+export class MyCustomLogger extends AbstractLogger {
+    protected writeLog(
+        level: LogLevel,
+        logMessage: LogMessage | LogMessage[],
+        queryRunner?: QueryRunner,
+    ) {
+        const messages = this.prepareLogMessages(logMessage, {
+            highlightSql: false,
+        })
+
+        for (const message of messages) {
+            switch (message.type ?? level) {
+                case "log":
+                case "schema-build":
+                case "migration":
+                    console.log(message.message)
+                    break
+
+                case "info":
+                case "query":
+                    if (message.prefix) {
+                        console.info(message.prefix, message.message)
+                    } else {
+                        console.info(message.message)
+                    }
+                    break
+
+                case "warn":
+                case "query-slow":
+                    if (message.prefix) {
+                        console.warn(message.prefix, message.message)
+                    } else {
+                        console.warn(message.message)
+                    }
+                    break
+
+                case "error":
+                case "query-error":
+                    if (message.prefix) {
+                        console.error(message.prefix, message.message)
+                    } else {
+                        console.error(message.message)
+                    }
+                    break
+            }
+        }
+    }
+}
+```
+
+### Using your custom logger
+
+Pass an instance of your logger class to the `logger` option:
+
+```typescript
+import { DataSource } from "typeorm"
+import { MyCustomLogger } from "./logger/MyCustomLogger"
+
+const dataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+    logger: new MyCustomLogger(),
+})
+```
+
+### Accessing request context in your logger
+
+The `queryRunner` parameter lets you access extra data attached at save/query time. This is useful for correlating log entries with HTTP requests:
+
+```typescript
+// attach request data when saving
+postRepository.save(post, { data: { request: request } })
+
+// access it inside your custom logger
+logQuery(query: string, parameters?: any[], queryRunner?: QueryRunner) {
+    const requestUrl =
+        queryRunner && queryRunner.data["request"]
+            ? "(" + queryRunner.data["request"].url + ") "
+            : ""
+    console.log(requestUrl + "executing query: " + query)
+}
+```

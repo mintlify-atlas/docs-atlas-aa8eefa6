@@ -1,0 +1,399 @@
+---
+title: "Getting Started"
+description: "Install TypeORM and connect your first database in minutes"
+---
+
+TypeORM is an [ORM](https://en.wikipedia.org/wiki/Object-relational_mapping) that runs in Node.js, Browser, Cordova, Ionic, React Native, NativeScript, Expo, and Electron. It works with TypeScript and JavaScript (ES2021+) and supports both the [Active Record](./guides/active-record-data-mapper#active-record) and [Data Mapper](./guides/active-record-data-mapper#data-mapper) patterns.
+
+Supported databases include MySQL/MariaDB, PostgreSQL, CockroachDB, SQLite, Microsoft SQL Server, Oracle, SAP HANA, MongoDB, Google Spanner, and more.
+
+## Installation
+
+<Steps>
+  <Step title="Install TypeORM and reflect-metadata">
+    <CodeGroup>
+      ```bash npm
+      npm install typeorm reflect-metadata
+      ```
+
+      ```bash yarn
+      yarn add typeorm reflect-metadata
+      ```
+
+      ```bash pnpm
+      pnpm add typeorm reflect-metadata
+      ```
+    </CodeGroup>
+
+    Then import `reflect-metadata` once at the global entry point of your app (e.g., `src/index.ts`):
+
+    ```typescript
+    import "reflect-metadata"
+    ```
+  </Step>
+
+  <Step title="Install Node.js type definitions (optional)">
+    ```bash
+    npm install --save-dev @types/node
+    ```
+  </Step>
+
+  <Step title="Install a database driver">
+    Install the driver package that matches your database:
+
+    <CodeGroup>
+      ```bash PostgreSQL
+      npm install pg
+      ```
+
+      ```bash MySQL / MariaDB
+      npm install mysql2
+      ```
+
+      ```bash SQLite
+      npm install better-sqlite3
+      ```
+
+      ```bash Microsoft SQL Server
+      npm install mssql
+      ```
+
+      ```bash MongoDB
+      npm install mongodb
+      ```
+
+      ```bash Oracle
+      npm install oracledb
+      ```
+    </CodeGroup>
+  </Step>
+
+  <Step title="Configure TypeScript">
+    Make sure you are using TypeScript **4.5 or higher** and enable these settings in your `tsconfig.json`:
+
+    ```json tsconfig.json
+    {
+      "compilerOptions": {
+        "emitDecoratorMetadata": true,
+        "experimentalDecorators": true
+      }
+    }
+    ```
+
+    <Warning>
+      Both `emitDecoratorMetadata` and `experimentalDecorators` are required. TypeORM's entity decorators will not work without them.
+    </Warning>
+  </Step>
+</Steps>
+
+## Quick Start with the CLI
+
+The fastest way to get started in a Node.js project is to generate a starter project with the TypeORM CLI:
+
+```bash
+npx typeorm init --name MyProject --database postgres
+```
+
+Replace `postgres` with your database of choice: `mysql`, `mariadb`, `postgres`, `cockroachdb`, `sqlite`, `mssql`, `sap`, `spanner`, `oracle`, `mongodb`, `cordova`, `react-native`, `expo`, or `nativescript`.
+
+The command generates the following project structure:
+
+```text
+MyProject
+├── src
+│   ├── entities
+│   │   └── User.ts         # sample entity
+│   ├── migrations
+│   ├── data-source.ts      # DataSource configuration
+│   └── index.ts            # application entry point
+├── .gitignore
+├── package.json
+├── README.md
+└── tsconfig.json
+```
+
+Install dependencies and start the app:
+
+```bash
+cd MyProject
+npm install
+npm start
+```
+
+<Tip>
+  Generate an ESM project by adding `--module esm`, an Express app by adding `--express`, or a Docker Compose file by adding `--docker`.
+</Tip>
+
+## Step-by-Step Guide
+
+This section walks through setting up TypeORM from scratch.
+
+### Create an Entity
+
+Entities are TypeScript classes decorated with `@Entity()`. Each entity maps to a database table. Start with a plain model, then make it an entity:
+
+```typescript src/entity/Photo.ts
+import { Entity, Column, PrimaryGeneratedColumn } from "typeorm"
+
+@Entity()
+export class Photo {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column({ length: 100 })
+    name: string
+
+    @Column("text")
+    description: string
+
+    @Column()
+    filename: string
+
+    @Column("double")
+    views: number
+
+    @Column()
+    isPublished: boolean
+}
+```
+
+Key decorators:
+
+| Decorator | Purpose |
+|---|---|
+| `@Entity()` | Marks the class as a database entity |
+| `@PrimaryGeneratedColumn()` | Auto-incrementing primary key |
+| `@Column()` | Maps a property to a table column |
+
+Column types are inferred from TypeScript types by default (`number` → `integer`, `string` → `varchar`, `boolean` → `bool`). You can override them explicitly as shown above with `"text"` and `"double"`.
+
+<Note>
+  Every entity **must** have at least one primary key column. Use `@PrimaryColumn()` for a manually assigned key or `@PrimaryGeneratedColumn()` for an auto-increment key.
+</Note>
+
+### Create a DataSource
+
+A `DataSource` holds your database connection configuration. Create it once and export it so you can import it anywhere in your app:
+
+```typescript src/data-source.ts
+import "reflect-metadata"
+import { DataSource } from "typeorm"
+import { Photo } from "./entity/Photo"
+
+export const AppDataSource = new DataSource({
+    type: "postgres",
+    host: "localhost",
+    port: 5432,
+    username: "root",
+    password: "admin",
+    database: "test",
+    entities: [Photo],
+    synchronize: true,
+    logging: false,
+})
+```
+
+<Warning>
+  `synchronize: true` automatically updates your database schema on every application launch. **Never use this in production** — it can cause data loss. Use [migrations](/migrations/why-migrations) instead.
+</Warning>
+
+### Initialize and Run
+
+Call `initialize()` once during your application bootstrap:
+
+```typescript src/index.ts
+import "reflect-metadata"
+import { AppDataSource } from "./data-source"
+
+try {
+    await AppDataSource.initialize()
+    console.log("Data Source initialized!")
+} catch (error) {
+    console.error("Error during Data Source initialization", error)
+}
+```
+
+When you run this, TypeORM creates the `photo` table:
+
+```text
++-------------+--------------+----------------------------+
+|                         photo                           |
++-------------+--------------+----------------------------+
+| id          | int          | PRIMARY KEY AUTO_INCREMENT |
+| name        | varchar(100) |                            |
+| description | text         |                            |
+| filename    | varchar(255) |                            |
+| views       | double       |                            |
+| isPublished | boolean      |                            |
++-------------+--------------+----------------------------+
+```
+
+### Save and Query Data
+
+Use a `Repository` to interact with your entity. Each entity has its own repository obtained from the `DataSource`:
+
+```typescript
+import { Photo } from "./entity/Photo"
+import { AppDataSource } from "./data-source"
+
+const photoRepository = AppDataSource.getRepository(Photo)
+
+// Save
+const photo = new Photo()
+photo.name = "Me and Bears"
+photo.description = "I am near polar bears"
+photo.filename = "photo-with-bears.jpg"
+photo.views = 1
+photo.isPublished = true
+
+await photoRepository.save(photo)
+console.log("Photo has been saved. Photo id is", photo.id)
+
+// Find all
+const savedPhotos = await photoRepository.find()
+console.log("All photos from the db: ", savedPhotos)
+
+// Find by condition
+const firstPhoto = await photoRepository.findOneBy({ id: 1 })
+const allViewedPhotos = await photoRepository.findBy({ views: 1 })
+const [photos, photosCount] = await photoRepository.findAndCount()
+
+// Update
+const photoToUpdate = await photoRepository.findOneBy({ id: 1 })
+photoToUpdate.name = "Me, my friends and polar bears"
+await photoRepository.save(photoToUpdate)
+
+// Remove
+const photoToRemove = await photoRepository.findOneBy({ id: 1 })
+await photoRepository.remove(photoToRemove)
+```
+
+### Using the Entity Manager
+
+Alternatively, you can use `EntityManager` directly to work with any entity type from a single place:
+
+```typescript
+import { Photo } from "./entity/Photo"
+import { AppDataSource } from "./data-source"
+
+// Save
+await AppDataSource.manager.save(photo)
+
+// Find
+const savedPhotos = await AppDataSource.manager.find(Photo)
+```
+
+### Active Record Pattern
+
+If you prefer the Active Record pattern, extend `BaseEntity` instead of using repositories:
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column, BaseEntity } from "typeorm"
+
+@Entity()
+export class User extends BaseEntity {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column()
+    age: number
+}
+```
+
+```typescript
+const user = new User()
+user.firstName = "Timber"
+user.lastName = "Saw"
+user.age = 25
+await user.save()
+
+const allUsers = await User.find()
+const timber = await User.findOneBy({ firstName: "Timber", lastName: "Saw" })
+await timber.remove()
+```
+
+### Relations
+
+TypeORM supports one-to-one, one-to-many, and many-to-many relations. Here is a quick one-to-one example:
+
+```typescript src/entity/PhotoMetadata.ts
+import {
+    Entity, Column, PrimaryGeneratedColumn,
+    OneToOne, JoinColumn
+} from "typeorm"
+import { Photo } from "./Photo"
+
+@Entity()
+export class PhotoMetadata {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column("int")
+    height: number
+
+    @Column("int")
+    width: number
+
+    @Column()
+    orientation: string
+
+    @Column()
+    compressed: boolean
+
+    @Column()
+    comment: string
+
+    @OneToOne(() => Photo, (photo) => photo.metadata)
+    @JoinColumn()
+    photo: Photo
+}
+```
+
+<Note>
+  If you use ESM in your TypeScript project, wrap relation property types with the `Relation<T>` helper to avoid circular dependency issues: `photo: Relation<Photo>`.
+</Note>
+
+Load relations using find options:
+
+```typescript
+const photos = await photoRepository.find({
+    relations: { metadata: true },
+})
+```
+
+Or use `QueryBuilder` for more complex queries:
+
+```typescript
+const photos = await AppDataSource.getRepository(Photo)
+    .createQueryBuilder("photo")
+    .innerJoinAndSelect("photo.metadata", "metadata")
+    .leftJoinAndSelect("photo.albums", "album")
+    .where("photo.isPublished = true")
+    .orderBy("photo.id", "DESC")
+    .skip(5)
+    .take(10)
+    .getMany()
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="DataSource" href="./data-source/data-source">
+    Learn how to configure, initialize, and use your DataSource
+  </Card>
+  <Card title="Entities" href="./entity/entities">
+    Explore entity decorators, column types, and relations in depth
+  </Card>
+  <Card title="Repository API" href="/entity-manager/working-with-repository">
+    All methods available on Repository and EntityManager
+  </Card>
+  <Card title="Migrations" href="/migrations/why-migrations">
+    Safely evolve your database schema in production
+  </Card>
+</CardGroup>

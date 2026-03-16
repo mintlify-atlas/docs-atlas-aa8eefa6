@@ -1,0 +1,73 @@
+---
+title: Google Spanner
+description: Install and configure the Google Cloud Spanner driver for TypeORM, including authentication setup and emulator configuration.
+---
+
+## Installation
+
+<CodeGroup>
+```bash npm
+npm install @google-cloud/spanner
+```
+```bash yarn
+yarn add @google-cloud/spanner
+```
+```bash pnpm
+pnpm add @google-cloud/spanner
+```
+</CodeGroup>
+
+## Authentication
+
+Provide authentication credentials by setting the `GOOGLE_APPLICATION_CREDENTIALS` environment variable to the path of your service account key JSON file:
+
+<Tabs>
+  <Tab title="Linux / macOS">
+    ```bash
+    export GOOGLE_APPLICATION_CREDENTIALS="/path/to/service-account-key.json"
+    ```
+  </Tab>
+  <Tab title="Windows">
+    ```bash
+    set GOOGLE_APPLICATION_CREDENTIALS=C:\path\to\service-account-key.json
+    ```
+  </Tab>
+</Tabs>
+
+## Basic configuration
+
+```typescript
+import { DataSource } from "typeorm"
+
+export default new DataSource({
+    type: "spanner",
+    projectId: "my-gcp-project",
+    instanceId: "my-spanner-instance",
+    databaseId: "my-database",
+})
+```
+
+## Using the emulator
+
+For local development, use the [Spanner emulator](https://cloud.google.com/spanner/docs/emulator). Set the `SPANNER_EMULATOR_HOST` environment variable before starting your application:
+
+<Tabs>
+  <Tab title="Linux / macOS">
+    ```bash
+    export SPANNER_EMULATOR_HOST=localhost:9010
+    ```
+  </Tab>
+  <Tab title="Windows">
+    ```bash
+    set SPANNER_EMULATOR_HOST=localhost:9010
+    ```
+  </Tab>
+</Tabs>
+
+<Note>
+  When `SPANNER_EMULATOR_HOST` is set, the driver connects to the emulator instead of the real Spanner service. You do not need valid GCP credentials when using the emulator.
+</Note>
+
+## Column types
+
+`bool`, `int64`, `float64`, `numeric`, `string`, `json`, `bytes`, `date`, `timestamp`, `array`

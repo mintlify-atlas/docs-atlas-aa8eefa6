@@ -1,0 +1,294 @@
+---
+title: MongoDB
+description: Install and configure the MongoDB driver for TypeORM, including entity definitions, subdocuments, MongoRepository, and MongoDB-specific query methods.
+---
+
+TypeORM has basic MongoDB support using the Node.js MongoDB driver **v7 or later**. Most TypeORM functionality is RDBMS-specific; this page covers MongoDB-specific features.
+
+<Warning>
+  Migrations are not supported for MongoDB. Schema synchronization and migrations are relational database concepts.
+</Warning>
+
+## Installation
+
+<CodeGroup>
+```bash npm
+npm install mongodb
+```
+```bash yarn
+yarn add mongodb
+```
+```bash pnpm
+pnpm add mongodb
+```
+</CodeGroup>
+
+## Basic configuration
+
+```typescript
+import { DataSource } from "typeorm"
+
+const myDataSource = new DataSource({
+    type: "mongodb",
+    host: "localhost",
+    port: 27017,
+    database: "test",
+})
+```
+
+Or using a connection URL:
+
+```typescript
+const myDataSource = new DataSource({
+    type: "mongodb",
+    url: "mongodb://localhost:27017/test",
+})
+```
+
+## Data source options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `url` | | Full connection URL. Other options override URL parameters. |
+| `host` | | Database host. |
+| `port` | `27017` | Database port. |
+| `database` | | Database name. |
+| `username` | | Database username. |
+| `password` | | Database password. |
+| `appName` | | Application name logged on each connection by MongoDB. |
+| `authMechanism` | | Authentication mechanism MongoDB uses. |
+| `authSource` | | Database name associated with user's credentials. |
+| `autoEncryption` | | Enable in-use auto encryption. |
+| `connectTimeoutMS` | `30000` | Milliseconds before a connection attempt times out. |
+| `directConnection` | | Force a Single topology with a single-host connection string. |
+| `driver` | `require("mongodb")` | The driver module to use. |
+| `forceServerObjectId` | `false` | Force the server to assign `_id` values. |
+| `ignoreUndefined` | `false` | Have the BSON serializer ignore undefined fields. |
+| `minPoolSize` | | Minimum number of connections in the pool. |
+| `poolSize` | | Maximum connections in the pool (`maxPoolSize`). |
+| `replicaSet` | | Replica set name. |
+| `retryWrites` | | Enable retryable writes. |
+| `socketTimeoutMS` | `360000` | Milliseconds before a socket send/receive attempt times out. |
+| `tls` | `false` | Enable TLS/SSL for the connection. |
+| `tlsAllowInvalidCertificates` | `false` | Bypass certificate validation. |
+| `tlsCAFile` | | Path to a `.pem` file with the root certificate chain. |
+| `tlsCertificateKeyFile` | | Path to a `.pem` file with the client's TLS certificate and key. |
+| `writeConcern` | | MongoDB `WriteConcern` for write operations. |
+
+Additional options can be added to the `extra` object and are passed directly to the `mongodb` driver. See [Connection Options](https://mongodb-node.netlify.app/docs/drivers/node/current/connect/connection-options/).
+
+## Defining entities
+
+MongoDB entities use `@ObjectIdColumn` instead of `@PrimaryColumn` or `@PrimaryGeneratedColumn`:
+
+```typescript
+import { ObjectId } from "mongodb"
+import { Entity, ObjectIdColumn, Column } from "typeorm"
+
+@Entity()
+export class User {
+    @ObjectIdColumn()
+    _id: ObjectId
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+}
+```
+
+## Subdocuments (embedded documents)
+
+MongoDB stores documents inside documents. You can model this with TypeORM using embedded classes:
+
+```typescript
+export class Profile {
+    @Column()
+    about: string
+
+    @Column()
+    education: string
+
+    @Column()
+    career: string
+}
+```
+
+```typescript
+export class Photo {
+    @Column()
+    url: string
+
+    @Column()
+    description: string
+
+    @Column()
+    size: number
+
+    constructor(url: string, description: string, size: number) {
+        this.url = url
+        this.description = description
+        this.size = size
+    }
+}
+```
+
+```typescript
+import { Entity, ObjectId, ObjectIdColumn, Column } from "typeorm"
+
+@Entity()
+export class User {
+    @ObjectIdColumn()
+    id: ObjectId
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column((type) => Profile)
+    profile: Profile
+
+    @Column((type) => Photo)
+    photos: Photo[]
+}
+```
+
+Saving this entity produces the following MongoDB document:
+
+```json
+{
+    "firstName": "Timber",
+    "lastName": "Saw",
+    "profile": {
+        "about": "About Trees and Me",
+        "education": "Tree School",
+        "career": "Lumberjack"
+    },
+    "photos": [
+        {
+            "url": "me-and-trees.jpg",
+            "description": "Me and Trees",
+            "size": 100
+        },
+        {
+            "url": "me-and-chakram.jpg",
+            "description": "Me and Chakram",
+            "size": 200
+        }
+    ]
+}
+```
+
+## Using `MongoEntityManager` and `MongoRepository`
+
+You can use most `EntityManager` methods with MongoDB (excluding RDBMS-specific ones like `query` and `transaction`):
+
+```typescript
+const timber = await myDataSource.manager.findOneBy(User, {
+    firstName: "Timber",
+    lastName: "Saw",
+})
+```
+
+For MongoDB-specific operations, use `MongoRepository`:
+
+```typescript
+const timber = await myDataSource.getMongoRepository(User).findOneBy({
+    firstName: "Timber",
+    lastName: "Saw",
+})
+```
+
+## Advanced queries
+
+`MongoRepository.find()` accepts MongoDB query operators directly in the `where` option:
+
+<CodeGroup>
+```typescript Equal
+const users = await myDataSource.getMongoRepository(User).find({
+    where: {
+        firstName: { $eq: "Timber" },
+    },
+})
+```
+```typescript LessThan
+const users = await myDataSource.getMongoRepository(User).find({
+    where: {
+        age: { $lt: 60 },
+    },
+})
+```
+```typescript In
+const users = await myDataSource.getMongoRepository(User).find({
+    where: {
+        firstName: { $in: ["Timber", "Zhang"] },
+    },
+})
+```
+```typescript Not In
+const users = await myDataSource.getMongoRepository(User).find({
+    where: {
+        firstName: { $not: { $in: ["Timber", "Zhang"] } },
+    },
+})
+```
+```typescript Or
+const users = await myDataSource.getMongoRepository(User).find({
+    where: {
+        $or: [{ firstName: "Timber" }, { firstName: "Zhang" }],
+    },
+})
+```
+</CodeGroup>
+
+Query subdocuments using dot notation:
+
+```typescript
+const users = await myDataSource.getMongoRepository(User).find({
+    where: {
+        "profile.education": { $eq: "Tree School" },
+    },
+})
+
+// Query users with photos of size less than 500
+const users = await myDataSource.getMongoRepository(User).find({
+    where: {
+        "photos.size": { $lt: 500 },
+    },
+})
+```
+
+## MongoDB-specific methods
+
+Both `MongoEntityManager` and `MongoRepository` expose these MongoDB-specific methods:
+
+| Method | Description |
+|--------|-------------|
+| `createCursor` | Create a cursor for iterating over query results. |
+| `createEntityCursor` | Create a cursor that transforms results into entity models. |
+| `aggregate` | Execute an aggregation framework pipeline. |
+| `bulkWrite` | Perform a bulk write operation. |
+| `countDocuments` | Count matching documents. |
+| `createCollectionIndex` | Create an index on the collection. |
+| `createCollectionIndexes` | Create multiple indexes. |
+| `deleteMany` | Delete multiple documents. |
+| `deleteOne` | Delete a single document. |
+| `distinct` | Return distinct values for a key. |
+| `dropCollectionIndex` | Drop an index from the collection. |
+| `dropCollectionIndexes` | Drop all indexes from the collection. |
+| `findOneAndDelete` | Find and delete a document atomically. |
+| `findOneAndReplace` | Find and replace a document atomically. |
+| `findOneAndUpdate` | Find and update a document atomically. |
+| `insertMany` | Insert an array of documents. |
+| `insertOne` | Insert a single document. |
+| `replaceOne` | Replace a document. |
+| `updateMany` | Update multiple documents matching a filter. |
+| `updateOne` | Update a single document matching a filter. |
+| `initializeOrderedBulkOp` | Initiate an ordered bulk write operation. |
+| `initializeUnorderedBulkOp` | Initiate an unordered bulk write operation. |
+| `listCollectionIndexes` | Get index information for the collection. |
+| `rename` | Rename the collection. |
+| `reIndex` | Rebuild all indexes on the collection (blocking). |

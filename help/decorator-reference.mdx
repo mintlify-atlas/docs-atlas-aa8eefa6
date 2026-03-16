@@ -1,0 +1,831 @@
+---
+title: Decorator Reference
+description: Complete reference for all TypeORM decorators — entity, column, relation, inheritance, tree, index, listener, and subscriber decorators.
+---
+
+## Entity Decorators
+
+### `@Entity(name?, options?)`
+
+Marks a class as a database entity. TypeORM creates a table for every class decorated with `@Entity`, and you can retrieve a `Repository` for it.
+
+```typescript
+@Entity("users")
+export class User {}
+```
+
+**Options:**
+
+| Option | Type | Description |
+|---|---|---|
+| `name` | `string` | Table name. Defaults to the class name passed through the naming strategy. |
+| `database` | `string` | Database name. Used in MySQL and SQL Server. |
+| `schema` | `string` | Schema name. Used in PostgreSQL and SQL Server. |
+| `comment` | `string` | Table comment. Supported by MySQL, MariaDB, PostgreSQL, and SAP HANA. |
+| `engine` | `string` | Storage engine for table creation (e.g. `"MyISAM"`). Not available in all databases. |
+| `synchronize` | `boolean` | Set to `false` to exclude this entity from schema sync and migrations. |
+| `orderBy` | `OrderByCondition` | Default ordering applied when using `find` operations and `QueryBuilder`. |
+| `withoutRowid` | `boolean` | Disables SQLite's implicit `rowid` column. See [SQLite WITHOUT ROWID](https://www.sqlite.org/withoutrowid.html). |
+
+```typescript
+@Entity({
+    name: "users",
+    engine: "MyISAM",
+    database: "example_dev",
+    schema: "schema_with_best_tables",
+    comment: "This is users table",
+    synchronize: false,
+    orderBy: {
+        name: "ASC",
+        id: "DESC",
+    },
+})
+export class User {}
+```
+
+---
+
+### `@ViewEntity(name?, options?)`
+
+Marks a class as a database view entity.
+
+**Options:**
+
+| Option | Type | Description |
+|---|---|---|
+| `name` | `string` | View name. Defaults to the class name. |
+| `database` | `string` | Database name. |
+| `schema` | `string` | Schema name. |
+| `expression` | `string \| QueryBuilder` | **Required.** The SQL expression or `QueryBuilder` that defines the view. |
+| `dependsOn` | `(string \| Function)[]` | Other views this view depends on, used to determine creation order. |
+
+```typescript
+@ViewEntity({
+    expression: (dataSource: DataSource) =>
+        dataSource
+            .createQueryBuilder()
+            .select("post.id", "id")
+            .addSelect("post.name", "name")
+            .addSelect("category.name", "categoryName")
+            .from(Post, "post")
+            .leftJoin(Category, "category", "category.id = post.categoryId"),
+})
+export class PostCategory {}
+```
+
+<Warning>
+Parameter binding is not supported in view expressions due to driver limitations. Use literal values instead of bound parameters.
+</Warning>
+
+---
+
+## Column Decorators
+
+### `@Column(type?, options?)`
+
+Marks a class property as a table column. Only properties decorated with `@Column` are persisted to the database.
+
+```typescript
+@Entity("users")
+export class User {
+    @Column({ primary: true })
+    id: number
+
+    @Column({ type: "varchar", length: 200, unique: true })
+    firstName: string
+
+    @Column({ nullable: true })
+    lastName: string
+
+    @Column({ default: false })
+    isActive: boolean
+}
+```
+
+**Options:**
+
+| Option | Type | Description |
+|---|---|---|
+| `type` | `ColumnType` | Column type. One of the [supported column types](/entity/entities#column-types). |
+| `name` | `string` | Column name in the database. Defaults to the property name. |
+| `length` | `string \| number` | Column length (e.g. `150` for `varchar(150)`). |
+| `width` | `number` | Display width for MySQL integer types. _Deprecated_ in newer MySQL versions. |
+| `nullable` | `boolean` | Whether the column can be `NULL`. Defaults to `false`. |
+| `update` | `boolean` | Whether the column is updated on `save`. Set to `false` to make write-once. Defaults to `true`. |
+| `insert` | `boolean` | Whether the column value is written on first insert. Defaults to `true`. |
+| `select` | `boolean` | Whether the column is included in query results by default. Defaults to `true`. |
+| `default` | `any` | Database-level `DEFAULT` value. Accepts a function returning a string for raw SQL expressions. |
+| `primary` | `boolean` | Marks the column as a primary key. Same as `@PrimaryColumn`. |
+| `unique` | `boolean` | Creates a unique constraint. Defaults to `false`. |
+| `comment` | `string` | Database column comment. Not supported by all databases. |
+| `precision` | `number` | Number of significant digits for decimal columns. |
+| `scale` | `number` | Number of digits to the right of the decimal point. Must not exceed `precision`. |
+| `zerofill` | `boolean` | Adds `ZEROFILL` attribute (MySQL only). _Deprecated_ in newer MySQL versions. |
+| `unsigned` | `boolean` | Adds `UNSIGNED` attribute (MySQL only). |
+| `charset` | `string` | Column character set. Not supported by all databases. |
+| `collation` | `string` | Column collation. |
+| `enum` | `string[] \| AnyEnum` | Allowed values for `enum` column types. |
+| `enumName` | `string` | Name for the generated enum type. Required when sharing an enum type across multiple tables. |
+| `asExpression` | `string` | Generated column expression (MySQL and PostgreSQL). |
+| `generatedType` | `"VIRTUAL" \| "STORED"` | Type of generated column (MySQL and PostgreSQL; only `"STORED"` for PostgreSQL). |
+| `hstoreType` | `"object" \| "string"` | Return type for `HSTORE` columns (PostgreSQL only). |
+| `array` | `boolean` | Enables array column types in PostgreSQL and CockroachDB (e.g. `int[]`). |
+| `transformer` | `ValueTransformer \| ValueTransformer[]` | Transforms values between entity and database. Multiple transformers are applied in order entity→database and reversed for database→entity. |
+| `spatialFeatureType` | `string` | Spatial feature type constraint (`Point`, `Polygon`, `LineString`, `Geometry`). PostgreSQL and CockroachDB only. |
+| `srid` | `number` | Spatial Reference ID constraint. Defaults to `0`. Standard WGS84 coordinates use EPSG 4326. PostgreSQL and CockroachDB only. |
+| `primaryKeyConstraintName` | `string` | Custom name for the primary key constraint. |
+| `onUpdate` | `string` | `ON UPDATE` trigger. MySQL only. |
+
+---
+
+### `@PrimaryColumn(type?, options?)`
+
+Marks a property as the primary key column. Equivalent to `@Column` with `primary: true`.
+
+```typescript
+@Entity()
+export class User {
+    @PrimaryColumn()
+    id: number
+}
+```
+
+Supports a custom constraint name:
+
+```typescript
+@Entity()
+export class User {
+    @PrimaryColumn({ primaryKeyConstraintName: "pk_user_id" })
+    id: number
+}
+```
+
+<Note>
+When using `primaryKeyConstraintName` across multiple primary columns, you must specify the same constraint name on all of them.
+</Note>
+
+---
+
+### `@PrimaryGeneratedColumn(strategy?, options?)`
+
+Marks a property as an auto-generated primary key column.
+
+```typescript
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+}
+```
+
+**Generation strategies:**
+
+| Strategy | Description |
+|---|---|
+| `increment` _(default)_ | Uses `AUTO_INCREMENT` / `SERIAL` / `SEQUENCE` depending on the database. |
+| `uuid` | Generates a unique UUID string. |
+| `identity` | PostgreSQL 10+ only. Produces a column using `GENERATED [ALWAYS\|BY DEFAULT] AS IDENTITY`. |
+| `rowid` | CockroachDB only. Uses `unique_rowid()` to generate a 64-bit integer from the current timestamp and node ID. The property type must be `string`. |
+
+```typescript
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn("uuid")
+    id: string
+}
+```
+
+---
+
+### `@CreateDateColumn(options?)`
+
+A special column that is automatically set to the insertion timestamp when an entity is saved. You do not need to set this value manually.
+
+```typescript
+@Entity()
+export class User {
+    @CreateDateColumn()
+    createdDate: Date
+}
+```
+
+---
+
+### `@UpdateDateColumn(options?)`
+
+A special column that is automatically set to the current timestamp every time you call `save` on the entity manager or repository. Also updated during `upsert` operations when a conflict results in an update.
+
+```typescript
+@Entity()
+export class User {
+    @UpdateDateColumn()
+    updatedDate: Date
+}
+```
+
+---
+
+### `@DeleteDateColumn(options?)`
+
+A special column that is automatically set when you call `softRemove` on the entity manager or repository. When this column is present, TypeORM applies a global scope so that `find*` methods only return non-deleted entities by default.
+
+```typescript
+@Entity()
+export class User {
+    @DeleteDateColumn()
+    deletedDate: Date
+}
+```
+
+---
+
+### `@VersionColumn(options?)`
+
+A special column that holds an auto-incrementing version number. TypeORM increments it every time you call `save`, and also during `upsert` operations when a conflict results in an update.
+
+```typescript
+@Entity()
+export class User {
+    @VersionColumn()
+    version: number
+}
+```
+
+---
+
+### `@VirtualColumn(options?)`
+
+A read-only column that is never persisted to the database. TypeORM recalculates the value using the provided `query` function every time you call `find` or `findOne`. The `alias` argument in the query function resolves to the exact entity alias used in the generated SQL.
+
+```typescript
+@Entity({ name: "companies", alias: "COMP" })
+export class Company extends BaseEntity {
+    @PrimaryColumn("varchar", { length: 50 })
+    name: string
+
+    @VirtualColumn({
+        query: (alias) =>
+            `SELECT COUNT("name") FROM "employees" WHERE "companyName" = ${alias}.name`,
+    })
+    totalEmployeesCount: number
+}
+```
+
+---
+
+### `@ViewColumn(options?)`
+
+Marks a property in a view entity as a view column. Use it inside classes decorated with `@ViewEntity`.
+
+```typescript
+@ViewEntity({ expression: `SELECT id, name FROM users` })
+export class UserView {
+    @ViewColumn()
+    id: number
+
+    @ViewColumn()
+    name: string
+}
+```
+
+---
+
+### `@ObjectIdColumn(options?)`
+
+Marks a property as the MongoDB `ObjectId` column. Every MongoDB entity must have exactly one `@ObjectIdColumn`.
+
+```typescript
+@Entity()
+export class User {
+    @ObjectIdColumn()
+    id: ObjectId
+}
+```
+
+---
+
+### `@Generated(strategy?)`
+
+Marks a column as a generated value. The value is generated once, before the entity is inserted into the database.
+
+```typescript
+@Entity()
+export class User {
+    @Column()
+    @Generated("uuid")
+    uuid: string
+}
+```
+
+Supported strategies: `"increment"`, `"uuid"`, `"rowid"`.
+
+---
+
+## Relation Decorators
+
+### `@OneToOne(typeFn, inverseSide?, options?)`
+
+Defines a one-to-one relation where each side contains exactly one instance of the other. Use `@JoinColumn` on the owner side.
+
+```typescript
+import { Entity, OneToOne, JoinColumn } from "typeorm"
+import { Profile } from "./Profile"
+
+@Entity()
+export class User {
+    @OneToOne((type) => Profile, (profile) => profile.user)
+    @JoinColumn()
+    profile: Profile
+}
+```
+
+**Relation options** (available on all relation decorators):
+
+| Option | Type | Description |
+|---|---|---|
+| `cascade` | `boolean \| string[]` | Enables cascaded operations. Accepts `true` or an array of `"insert"`, `"update"`, `"remove"`, `"soft-remove"`, `"recover"`. |
+| `nullable` | `boolean` | Whether the relation column can be `NULL`. |
+| `onDelete` | `OnDeleteType` | Database-level `ON DELETE` action. |
+| `onUpdate` | `OnUpdateType` | Database-level `ON UPDATE` action. |
+| `deferrable` | `DeferrableType` | Whether foreign key constraints can be deferred. |
+| `createForeignKeyConstraints` | `boolean` | Whether to create foreign key constraints. Defaults to `true`. |
+| `lazy` | `boolean` | Marks the relation as lazy (returns a `Promise`). Automatically detected from the property type. |
+| `eager` | `boolean` | Always load this relation when the owner entity is loaded via `find*` methods. Can only be set on one side. |
+| `persistence` | `boolean` | When `false`, changes on this side are not persisted to the database. Defaults to `true`. |
+| `orphanedRowAction` | `"nullify" \| "delete" \| "soft-delete" \| "disable"` | What happens to orphaned child rows when the parent is saved. |
+
+---
+
+### `@OneToMany(typeFn, inverseSide, options?)`
+
+Defines the one side of a one-to-many / many-to-one relation. Must be paired with a `@ManyToOne` on the other entity.
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column, OneToMany } from "typeorm"
+import { Photo } from "./Photo"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @OneToMany((type) => Photo, (photo) => photo.user)
+    photos: Photo[]
+}
+```
+
+---
+
+### `@ManyToOne(typeFn, inverseSide?, options?)`
+
+Defines the many side of a many-to-one / one-to-many relation. The table that holds `@ManyToOne` stores the foreign key column.
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne } from "typeorm"
+import { User } from "./User"
+
+@Entity()
+export class Photo {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    url: string
+
+    @ManyToOne((type) => User, (user) => user.photos)
+    user: User
+}
+```
+
+---
+
+### `@ManyToMany(typeFn, inverseSide?, options?)`
+
+Defines a many-to-many relation. TypeORM creates an automatic junction table. Place `@JoinTable` on the owner side.
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column, ManyToMany, JoinTable } from "typeorm"
+import { Category } from "./Category"
+
+@Entity()
+export class Question {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @ManyToMany((type) => Category)
+    @JoinTable()
+    categories: Category[]
+}
+```
+
+---
+
+### `@JoinColumn(options?)`
+
+Defines the owner side of a relation — the side that holds the foreign key column. Lets you customise the column name, referenced column name, and foreign key constraint name.
+
+```typescript
+@Entity()
+export class Post {
+    @ManyToOne((type) => Category)
+    @JoinColumn({
+        name: "cat_id",
+        referencedColumnName: "name",
+        foreignKeyConstraintName: "fk_cat_id",
+    })
+    category: Category
+}
+```
+
+---
+
+### `@JoinTable(options?)`
+
+Used on `@ManyToMany` relations to describe the junction table. Lets you customise the junction table name, its column names, referenced columns, foreign key names, and whether schema sync is enabled.
+
+```typescript
+@Entity()
+export class Post {
+    @ManyToMany((type) => Category)
+    @JoinTable({
+        name: "question_categories",
+        joinColumn: {
+            name: "question",
+            referencedColumnName: "id",
+            foreignKeyConstraintName: "fk_question_categories_questionId",
+        },
+        inverseJoinColumn: {
+            name: "category",
+            referencedColumnName: "id",
+            foreignKeyConstraintName: "fk_question_categories_categoryId",
+        },
+        synchronize: false,
+    })
+    categories: Category[]
+}
+```
+
+If the destination table has composite primary keys, pass an array to the `@JoinTable` decorator.
+
+---
+
+### `@RelationId(relation)`
+
+Loads the ID (or IDs) of a specific relation into a separate property without joining the related entity.
+
+```typescript
+@Entity()
+export class Post {
+    @ManyToOne((type) => Category)
+    category: Category
+
+    @RelationId((post: Post) => post.category)
+    categoryId: number
+}
+```
+
+Also works for many-to-many:
+
+```typescript
+@Entity()
+export class Post {
+    @ManyToMany((type) => Category)
+    categories: Category[]
+
+    @RelationId((post: Post) => post.categories)
+    categoryIds: number[]
+}
+```
+
+<Note>
+`@RelationId` is for representation only. Changing the loaded ID value does not add, remove, or change the underlying relation.
+</Note>
+
+---
+
+## Inheritance Decorators
+
+### `@TableInheritance(options?)`
+
+Configures an entity to use the Single Table Inheritance (STI) pattern.
+
+```typescript
+@Entity()
+@TableInheritance({ column: { type: "varchar", name: "type" } })
+export class Content {}
+```
+
+**Options:**
+
+| Option | Type | Description |
+|---|---|---|
+| `pattern` | `"STI"` | Inheritance pattern. Currently only `"STI"` (Single Table Inheritance) is supported. |
+| `column` | `string \| ColumnOptions` | The discriminator column name or options object. |
+
+---
+
+### `@ChildEntity(discriminatorValue?)`
+
+Marks a class as a child entity in a Single Table Inheritance hierarchy. Each child entity maps to the same table as its parent.
+
+```typescript
+@ChildEntity("photo")
+export class Photo extends Content {
+    @Column()
+    imageUrl: string
+}
+```
+
+---
+
+## Tree Decorators
+
+### `@Tree(type, options?)`
+
+Marks an entity as a tree structure. Pair it with `@TreeParent` and `@TreeChildren`. Use `TreeRepository` to work with tree entities.
+
+Supported tree types: `"adjacency-list"`, `"closure-table"`, `"materialized-path"`, `"nested-set"`.
+
+```typescript
+@Entity()
+@Tree("closure-table")
+export class Category {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @TreeParent()
+    parent: Category
+
+    @TreeChildren()
+    children: Category[]
+}
+```
+
+---
+
+### `@TreeParent(options?)`
+
+Marks the property that holds the reference to a tree node's parent.
+
+---
+
+### `@TreeChildren(options?)`
+
+Marks the property that holds the array of a tree node's children.
+
+---
+
+### `@TreeLevelColumn()`
+
+Marks a column that stores the depth level of a tree node. Only supported with the `"closure-table"` tree type.
+
+---
+
+## Index & Constraint Decorators
+
+### `@Index(name?, columns?, options?)`
+
+Creates a database index on a column or a set of columns. Can be applied to a property (single-column index) or to the entity class (multi-column index).
+
+```typescript
+@Entity()
+export class User {
+    @Index()
+    @Column()
+    firstName: string
+
+    @Index({ unique: true })
+    @Column()
+    lastName: string
+}
+```
+
+```typescript
+@Entity()
+@Index(["firstName", "lastName"])
+@Index(["lastName", "middleName"])
+@Index(["firstName", "lastName", "middleName"], { unique: true })
+export class User {
+    @Column() firstName: string
+    @Column() lastName: string
+    @Column() middleName: string
+}
+```
+
+**Index options:**
+
+| Option | Type | Description |
+|---|---|---|
+| `unique` | `boolean` | Creates a unique index. |
+| `spatial` | `boolean` | Creates a spatial index. |
+| `fulltext` | `boolean` | Creates a full-text index. |
+| `nullFiltered` | `boolean` | Creates a null-filtered index (Cloud Spanner). |
+| `sparse` | `boolean` | Creates a sparse index (MongoDB). |
+| `background` | `boolean` | Builds the index in the background (MongoDB). |
+| `concurrent` | `boolean` | Builds the index concurrently without locking (PostgreSQL). |
+| `where` | `string` | Partial index condition. |
+| `type` | `string` | Index type (e.g. `"BTREE"`, `"HASH"`). |
+| `synchronize` | `false` | Set to `false` to skip this index during schema sync. |
+| `expireAfterSeconds` | `number` | TTL for documents (MongoDB). |
+
+---
+
+### `@Unique(name?, columns?)`
+
+Creates a database unique constraint on one or more columns. Applied to the entity class only. Use entity field names, not database column names.
+
+```typescript
+@Entity()
+@Unique(["firstName"])
+@Unique(["lastName", "middleName"])
+@Unique("UQ_NAMES", ["firstName", "lastName", "middleName"])
+export class User {
+    @Column({ name: "first_name" }) firstName: string
+    @Column({ name: "last_name" }) lastName: string
+    @Column({ name: "middle_name" }) middleName: string
+}
+```
+
+<Note>
+MySQL stores unique constraints as unique indices.
+</Note>
+
+---
+
+### `@Check(name?, expression?)`
+
+Creates a database check constraint. Applied to the entity class only.
+
+```typescript
+@Entity()
+@Check(`"firstName" <> 'John' AND "lastName" <> 'Doe'`)
+@Check(`"age" > 18`)
+export class User {
+    @Column() firstName: string
+    @Column() lastName: string
+    @Column() age: number
+}
+```
+
+<Warning>
+MySQL does not support check constraints.
+</Warning>
+
+---
+
+### `@Exclusion(name?, expression?)`
+
+Creates a database exclusion constraint. Applied to the entity class only.
+
+```typescript
+@Entity()
+@Exclusion(`USING gist ("room" WITH =, tsrange("from", "to") WITH &&)`)
+export class RoomBooking {
+    @Column() room: string
+    @Column() from: Date
+    @Column() to: Date
+}
+```
+
+<Warning>
+Only PostgreSQL supports exclusion constraints.
+</Warning>
+
+---
+
+### `@ForeignKey()`
+
+Creates a database foreign key for a column or set of columns without defining a full entity relation. Can be applied to a property (single column) or the entity class (composite columns).
+
+<Warning>
+Do **not** use `@ForeignKey` together with relation decorators like `@ManyToOne` or `@OneToOne`. Foreign keys are created automatically for relations. Use `@ForeignKey` only when you need a database-level foreign key without a corresponding entity relationship.
+</Warning>
+
+```typescript
+@Entity("orders")
+@ForeignKey(() => City, ["cityId", "countryCode"], ["id", "countryCode"])
+export class Order {
+    @PrimaryColumn()
+    id: number
+
+    @Column("uuid", { name: "user_uuid" })
+    @ForeignKey<User>("User", "uuid", { name: "FK_user_uuid" })
+    userUuid: string
+
+    @Column({ length: 2 })
+    @ForeignKey(() => Country, "code")
+    countryCode: string
+
+    @Column()
+    @ForeignKey("cities")
+    cityId: number
+}
+```
+
+---
+
+## Listener Decorators
+
+Listener decorators attach lifecycle hooks directly to entity methods. TypeORM calls the decorated method at the corresponding point in the entity's lifecycle.
+
+### `@AfterLoad()`
+
+Called each time the entity is loaded via `QueryBuilder` or `find*` methods.
+
+```typescript
+@Entity()
+export class Post {
+    @AfterLoad()
+    updateCounters() {
+        if (this.likesCount === undefined) this.likesCount = 0
+    }
+}
+```
+
+---
+
+### `@BeforeInsert()` / `@AfterInsert()`
+
+Called before / after the entity is inserted using `save`.
+
+```typescript
+@Entity()
+export class Post {
+    @BeforeInsert()
+    updateDates() {
+        this.createdDate = new Date()
+    }
+}
+```
+
+---
+
+### `@BeforeUpdate()` / `@AfterUpdate()`
+
+Called before / after an existing entity is updated using `save`.
+
+```typescript
+@Entity()
+export class Post {
+    @BeforeUpdate()
+    updateDates() {
+        this.updatedDate = new Date()
+    }
+}
+```
+
+---
+
+### `@BeforeRemove()` / `@AfterRemove()`
+
+Called before / after the entity is removed using `remove`.
+
+---
+
+### `@BeforeSoftRemove()` / `@AfterSoftRemove()`
+
+Called before / after the entity is soft-removed using `softRemove`.
+
+---
+
+### `@BeforeRecover()` / `@AfterRecover()`
+
+Called before / after the entity is recovered using `recover`.
+
+---
+
+## Subscriber Decorator
+
+### `@EventSubscriber()`
+
+Marks a class as an event subscriber. Implement `EntitySubscriberInterface` to listen for specific entity events or all entity events.
+
+```typescript
+@EventSubscriber()
+export class PostSubscriber implements EntitySubscriberInterface<Post> {
+    listenTo() {
+        return Post
+    }
+
+    beforeInsert(event: InsertEvent<Post>) {
+        console.log(`BEFORE POST INSERTED: `, event.entity)
+    }
+}
+```
+
+To listen to all entities, omit `listenTo` and use `any`:
+
+```typescript
+@EventSubscriber()
+export class AllSubscriber implements EntitySubscriberInterface {
+    beforeInsert(event: InsertEvent<any>) {
+        console.log(`BEFORE ENTITY INSERTED: `, event.entity)
+    }
+}
+```

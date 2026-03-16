@@ -1,0 +1,198 @@
+---
+title: Migrating from Sequelize
+description: Side-by-side comparison of Sequelize and TypeORM patterns to help you migrate your application.
+---
+
+This guide shows TypeORM equivalents for common Sequelize patterns. Each section presents the Sequelize code followed by the TypeORM equivalent.
+
+## Setting up a data source
+
+<CodeGroup>
+
+```javascript Sequelize
+const sequelize = new Sequelize("database", "username", "password", {
+    host: "localhost",
+    dialect: "mysql",
+})
+
+sequelize
+    .authenticate()
+    .then(() => {
+        console.log("Data Source has been initialized successfully.")
+    })
+    .catch((err) => {
+        console.error("Error during Data Source initialization:", err)
+    })
+```
+
+```typescript TypeORM
+import { DataSource } from "typeorm"
+
+const dataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    username: "username",
+    password: "password",
+})
+
+dataSource
+    .initialize()
+    .then(() => {
+        console.log("Data Source has been initialized successfully.")
+    })
+    .catch((err) => {
+        console.error("Error during Data Source initialization:", err)
+    })
+```
+
+</CodeGroup>
+
+## Schema synchronization
+
+<CodeGroup>
+
+```javascript Sequelize
+Project.sync({ force: true })
+Task.sync({ force: true })
+```
+
+```typescript TypeORM
+const dataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    username: "username",
+    password: "password",
+    synchronize: true, // syncs all entities automatically on startup
+})
+```
+
+</CodeGroup>
+
+## Defining models
+
+<CodeGroup>
+
+```javascript Sequelize
+module.exports = function (sequelize, DataTypes) {
+    const Project = sequelize.define("project", {
+        title: DataTypes.STRING,
+        description: DataTypes.TEXT,
+    })
+    return Project
+}
+```
+
+```typescript TypeORM
+import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+export class Project {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    description: string
+}
+```
+
+</CodeGroup>
+
+## Column options comparison
+
+| Sequelize | TypeORM equivalent |
+|---|---|
+| `{ type: DataTypes.BOOLEAN, allowNull: true, defaultValue: true }` | `@Column({ nullable: true, default: true })` |
+| `{ type: DataTypes.DATE, defaultValue: Sequelize.NOW }` | `@Column({ default: () => "NOW()" })` |
+| `{ type: DataTypes.STRING, unique: true }` | `@Column({ unique: true })` |
+| `{ field: "field_with_underscores" }` | `@Column({ name: "field_with_underscores" })` |
+| `{ type: DataTypes.INTEGER, autoIncrement: true }` | `@Column() @Generated()` |
+| `{ type: DataTypes.STRING, primaryKey: true }` | `@Column({ primary: true })` |
+
+### Timestamp columns
+
+Sequelize provides `createdAt` and `updatedAt` automatically. In TypeORM, declare them explicitly using special column decorators:
+
+```typescript
+@CreateDateColumn()
+createDate: Date
+
+@UpdateDateColumn()
+updateDate: Date
+```
+
+## Creating and saving records
+
+<CodeGroup>
+
+```javascript Sequelize
+const employee = await Employee.create({
+    name: "John Doe",
+    title: "senior engineer",
+})
+```
+
+```typescript TypeORM (Data Mapper)
+const employee = new Employee()
+employee.name = "John Doe"
+employee.title = "senior engineer"
+await dataSource.getRepository(Employee).save(employee)
+```
+
+```typescript TypeORM (Active Record)
+const employee = Employee.create({ name: "John Doe", title: "senior engineer" })
+await employee.save()
+```
+
+</CodeGroup>
+
+To load and update an existing record by id:
+
+```typescript
+const employee = await Employee.preload({ id: 1, name: "John Doe" })
+```
+
+## Accessing properties
+
+<CodeGroup>
+
+```javascript Sequelize
+console.log(employee.get("name"))
+```
+
+```typescript TypeORM
+console.log(employee.name)
+```
+
+</CodeGroup>
+
+TypeORM entities are plain objects, so you access properties directly without a getter method.
+
+## Creating indices
+
+<CodeGroup>
+
+```javascript Sequelize
+sequelize.define(
+    "user",
+    {},
+    {
+        indexes: [
+            {
+                unique: true,
+                fields: ["firstName", "lastName"],
+            },
+        ],
+    },
+)
+```
+
+```typescript TypeORM
+@Entity()
+@Index(["firstName", "lastName"], { unique: true })
+export class User {}
+```
+
+</CodeGroup>

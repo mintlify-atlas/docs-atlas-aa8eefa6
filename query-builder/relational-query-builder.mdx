@@ -1,0 +1,120 @@
+---
+title: Relational query builder
+description: Use RelationQueryBuilder to add, remove, set, unset, and load relations directly in the database without loading full entity objects.
+---
+
+`RelationQueryBuilder` is a specialized `QueryBuilder` for working with entity relations. It lets you bind entities to each other in the database without loading them first, and load related entities efficiently.
+
+## Why use RelationQueryBuilder?
+
+The standard approach to adding a relation is:
+
+```typescript
+const postRepository = dataSource.manager.getRepository(Post)
+const post = await postRepository.findOne({
+    where: { id: 1 },
+    relations: { categories: true },
+})
+post.categories.push(category)
+await postRepository.save(post)
+```
+
+This loads all existing categories before adding one new one. If a post has ten thousand categories, that becomes very expensive. `RelationQueryBuilder` does the minimum database work required:
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of(post)
+    .add(category)
+```
+
+## Adding relations
+
+Use `.add()` for `many-to-many` and `one-to-many` relations. You can pass entity instances or ids:
+
+```typescript
+// Using entity instances
+await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of(post)
+    .add(category)
+
+// Using ids
+await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of(1) // post id
+    .add(3) // category id
+
+// Using composite primary keys
+await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of({ firstPostId: 1, secondPostId: 3 })
+    .add({ firstCategoryId: 2, secondCategoryId: 4 })
+```
+
+## Removing relations
+
+Use `.remove()` for `many-to-many` and `one-to-many` relations:
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of(post) // post instance or id
+    .remove(category) // category instance or id
+```
+
+## Setting and unsetting relations
+
+For `one-to-one` and `many-to-one` relations, use `.set()` instead of `.add()` / `.remove()`:
+
+```typescript
+// Set the relation
+await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of(post)
+    .set(category)
+
+// Unset the relation (set to NULL)
+await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of(post)
+    .set(null)
+```
+
+## Loading relations
+
+Load related entities for an already-fetched entity:
+
+```typescript
+const post = await dataSource.manager.findOneBy(Post, { id: 1 })
+
+// Load a many-to-many relation
+post.categories = await dataSource
+    .createQueryBuilder()
+    .relation(Post, "categories")
+    .of(post)
+    .loadMany()
+
+// Load a many-to-one relation
+post.author = await dataSource
+    .createQueryBuilder()
+    .relation(Post, "user")
+    .of(post)
+    .loadOne()
+```
+
+| Method | Use for |
+|--------|----------|
+| `.loadMany()` | `one-to-many`, `many-to-many` relations |
+| `.loadOne()` | `one-to-one`, `many-to-one` relations |
+
+<Note>
+  Unlike `leftJoinAndSelect`, loading relations via `RelationQueryBuilder` does not require the entity to be declared with eager loading. It issues targeted queries scoped to the provided entity id.
+</Note>

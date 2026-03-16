@@ -1,0 +1,51 @@
+---
+title: Migration Status
+description: Use typeorm migration:show to list all migrations and see which have been applied and which are still pending.
+---
+
+To view all migrations and whether they have been executed, run:
+
+```bash
+typeorm migration:show -- -d path-to-datasource-config
+```
+
+## Reading the output
+
+Each migration is shown with a prefix indicating its status:
+
+```
+[X] 1701234567890-CreateUserTable
+[X] 1701234600000-AddEmailIndex
+[ ] 1701234650000-AddPhoneColumn
+```
+
+| Prefix | Meaning |
+|--------|---------|
+| `[X]`  | Migration has been executed |
+| `[ ]`  | Migration is pending (not yet applied) |
+
+Executed migrations also show their database `id` in the output:
+
+```
+[X] 1 1701234567890-CreateUserTable
+[X] 2 1701234600000-AddEmailIndex
+[ ] 1701234650000-AddPhoneColumn
+```
+
+The number after `[X]` is the auto-incremented `id` from the migrations table, reflecting the order in which migrations were actually applied.
+
+## How it works internally
+
+The `migration:show` command uses `MigrationExecutor.showMigrations()` internally. It:
+
+1. Creates the migrations table if it does not exist.
+2. Loads all executed migrations from the database.
+3. Loads all migrations defined in your source code.
+4. Logs each migration with its `[X]` or `[ ]` status.
+5. Returns `true` if there are any unapplied migrations, `false` otherwise.
+
+This return value makes `migration:show` useful in CI pipelines to assert that no pending migrations exist before deploying.
+
+<Tip>
+  Run `migration:show` before deploying to production to confirm all migrations have been applied and your schema is up to date.
+</Tip>

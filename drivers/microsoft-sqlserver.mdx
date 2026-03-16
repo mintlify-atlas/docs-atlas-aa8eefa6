@@ -1,0 +1,161 @@
+---
+title: Microsoft SQL Server
+description: Install and configure the SQL Server driver for TypeORM using mssql and tedious, including all connection options, pool settings, and vector column support.
+---
+
+## Installation
+
+<CodeGroup>
+```bash npm
+npm install mssql
+```
+```bash yarn
+yarn add mssql
+```
+```bash pnpm
+pnpm add mssql
+```
+</CodeGroup>
+
+## Basic configuration
+
+```typescript
+import { DataSource } from "typeorm"
+
+export default new DataSource({
+    type: "mssql",
+    host: "localhost",
+    port: 1433,
+    username: "sa",
+    password: "password",
+    database: "mydb",
+})
+```
+
+Or using a connection URL:
+
+```typescript
+export default new DataSource({
+    type: "mssql",
+    url: "Server=localhost,1433;Database=mydb;User Id=sa;Password=password;",
+})
+```
+
+## Data source options
+
+The SQL Server driver is based on [tedious](https://tediousjs.github.io/node-mssql/). See [SqlServerConnectionOptions.ts](https://github.com/typeorm/typeorm/tree/master/src/driver/sqlserver/SqlServerConnectionOptions.ts) for the full list of exposed attributes.
+
+### Connection options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `url` | | Full connection URL. Other options override URL parameters. |
+| `host` | | Database host. |
+| `port` | `1433` | Database port. |
+| `username` | | Database username. |
+| `password` | | Database password. |
+| `database` | | Database name. |
+| `schema` | `"dbo"` | Schema name. |
+| `domain` | | Connect using Windows domain login. |
+| `connectionTimeout` | `15000` | Connection timeout in ms. |
+| `requestTimeout` | `15000` | Request timeout in ms. Note: msnodesqlv8 does not support timeouts < 1 second. |
+| `stream` | `false` | Stream record sets instead of returning all results at once. Always set to `true` for large result sets. |
+
+### Pool options
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `pool.max` | `10` | Maximum connections in the pool. |
+| `pool.min` | `0` | Minimum connections in the pool. |
+| `pool.maxWaitingClients` | | Maximum queued acquire requests. Additional calls return an error. |
+| `pool.acquireTimeoutMillis` | no limit | Max ms an `acquire` call waits before timing out. |
+| `pool.fifo` | `true` | `true` = queue behaviour (oldest allocated first), `false` = stack behaviour. |
+| `pool.priorityRange` | `1` | Enables priority queuing for pool requests. |
+| `pool.evictionRunIntervalMillis` | `0` | How often to run eviction checks (0 = disabled). |
+| `pool.numTestsPerRun` | `3` | Number of resources checked per eviction run. |
+| `pool.softIdleTimeoutMillis` | `-1` | Time before idle connection is eligible for eviction (needs at least `min` idle remaining). |
+| `pool.idleTimeoutMillis` | `30000` | Minimum time idle before eligible for eviction. Supersedes `softIdleTimeoutMillis`. |
+| `pool.errorHandler` | log warn | Called when the pool emits `'error'`. |
+
+### Tedious `options`
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `options.fallbackToDefaultDb` | `false` | Use user's default database if the requested database is inaccessible. |
+| `options.instanceName` | | SQL Server instance name (mutually exclusive with `port`). |
+| `options.enableAnsiNullDefault` | `true` | Sets `ANSI_NULL_DFLT_ON ON` so new columns are nullable by default. |
+| `options.cancelTimeout` | `5000` | Ms before a cancel request is considered failed. |
+| `options.packetSize` | `4096` | TDS packet size. Must be a power of 2. |
+| `options.useUTC` | `false` | Pass time values in UTC instead of local time. |
+| `options.abortTransactionOnError` | | Automatically roll back on any error during a transaction (`SET XACT_ABORT`). |
+| `options.localAddress` | | Network interface IP to use for the connection. |
+| `options.useColumnNames` | `false` | Return rows as key-value collections instead of arrays. |
+| `options.camelCaseColumns` | `false` | Convert first letter of column names to lowercase. |
+| `options.readOnlyIntent` | `false` | Request read-only access from a SQL Server Availability Group. |
+| `options.encrypt` | `true` | Encrypt the connection. Set to `true` for Windows Azure. |
+| `options.trustServerCertificate` | `false` | Encrypt even without a verifiable server certificate. |
+| `options.multiSubnetFailover` | `false` | Connect to all IPs returned from DNS in parallel. |
+| `options.appName` | `"node-mssql"` | Application name for profiling and logging tools. |
+
+### Isolation levels
+
+The `options.isolationLevel` and `options.connectionIsolationLevel` options accept values from `require('tedious').ISOLATION_LEVEL`:
+
+- `READ_UNCOMMITTED`
+- `READ_COMMITTED` (default)
+- `REPEATABLE_READ`
+- `SERIALIZABLE`
+- `SNAPSHOT`
+
+### TDS version
+
+`options.tdsVersion` accepts values from `require('tedious').TDS_VERSION`: `7_1`, `7_2`, `7_3_A`, `7_3_B`, `7_4` (default).
+
+## Column types
+
+`int`, `bigint`, `bit`, `decimal`, `money`, `numeric`, `smallint`, `smallmoney`, `tinyint`, `float`, `real`, `date`, `datetime2`, `datetime`, `datetimeoffset`, `smalldatetime`, `time`, `char`, `varchar`, `text`, `nchar`, `nvarchar`, `ntext`, `binary`, `image`, `varbinary`, `hierarchyid`, `sql_variant`, `timestamp`, `uniqueidentifier`, `xml`, `geometry`, `geography`, `rowversion`, `vector`
+
+## Vector type
+
+SQL Server supports the `vector` data type for storing high-dimensional vectors, useful for semantic search, recommendation systems, and similarity matching.
+
+```typescript
+@Entity()
+export class DocumentChunk {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column("varchar")
+    content: string
+
+    @Column("vector", { length: 1998 })
+    embedding: number[]
+}
+```
+
+### Vector similarity search
+
+Use the `VECTOR_DISTANCE` function to calculate distances between vectors:
+
+```typescript
+const queryEmbedding = [
+    /* your query vector */
+]
+
+const results = await dataSource.query(
+    `
+    DECLARE @question AS VECTOR (1998) = @0;
+    SELECT TOP (10) dc.*,
+           VECTOR_DISTANCE('cosine', @question, embedding) AS distance
+    FROM document_chunk dc
+    ORDER BY VECTOR_DISTANCE('cosine', @question, embedding)
+`,
+    [JSON.stringify(queryEmbedding)],
+)
+```
+
+Available distance metrics: `'cosine'`, `'euclidean'`, `'dot'`.
+
+<Note>
+  General `halfvec` type support is unavailable because this feature is still in preview. See [Microsoft's Vector data type docs](https://learn.microsoft.com/en-us/sql/t-sql/data-types/vector-data-type) for details.
+</Note>

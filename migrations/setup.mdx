@@ -1,0 +1,117 @@
+---
+title: Setup
+description: Configure your DataSource for migrations, including the migrations array, migrationsTableName, migrationsRun, and migrationsTransactionMode options.
+---
+
+Before working with migrations you need to configure your `DataSource` correctly.
+
+## Basic configuration
+
+```typescript
+export default new DataSource({
+    // basic setup
+    synchronize: false,
+    migrations: [__dirname + "/migrations/**/*{.js,.ts}"],
+
+    // optional
+    migrationsRun: false,
+    migrationsTableName: "migrations",
+    migrationsTransactionMode: "all",
+
+    // other options...
+})
+```
+
+## `synchronize`
+
+Set `synchronize: false` when using migrations. If `synchronize` is `true`, TypeORM will alter your schema automatically on startup, which conflicts with the purpose of migrations.
+
+<Warning>
+  Always set `synchronize: false` in any environment where you run migrations. Running both simultaneously leads to unpredictable schema state.
+</Warning>
+
+## `migrations`
+
+Defines the list of migrations that TypeORM should load. It accepts both migration class references and glob patterns pointing to directories.
+
+The simplest approach is a glob pattern:
+
+```typescript
+migrations: [__dirname + "/migrations/**/*{.js,.ts}"]
+```
+
+Defining both `.js` and `.ts` extensions allows you to run migrations in development (TypeScript) and from a compiled build in production (JavaScript).
+
+Alternatively, you can reference classes directly for more fine-grained control:
+
+```typescript
+import FirstMigration from "./migrations/TIMESTAMP-first-migration"
+import SecondMigration from "./migrations/TIMESTAMP-second-migration"
+
+export default new DataSource({
+    migrations: [FirstMigration, SecondMigration],
+})
+```
+
+<Note>
+  Referencing classes directly requires manual updates every time you add a migration. The glob pattern approach is less error-prone for most projects.
+</Note>
+
+## Optional settings
+
+### `migrationsRun`
+
+When set to `true`, TypeORM automatically runs all pending migrations on every application launch. Defaults to `false`.
+
+This is useful for deployments where you want migrations to apply automatically, but be careful — failures during auto-run will prevent the application from starting.
+
+### `migrationsTableName`
+
+Specifies the name of the table where TypeORM records executed migrations. Defaults to `'migrations'`.
+
+```typescript
+migrationsTableName: "some_custom_migrations_table"
+```
+
+Change this if `migrations` conflicts with an existing table in your schema.
+
+### `migrationsTransactionMode`
+
+Controls how transactions are applied when running migrations. Possible values:
+
+| Value | Behavior |
+|-------|----------|
+| `all` (default) | All pending migrations run inside a single transaction |
+| `each` | Each migration runs in its own separate transaction |
+| `none` | Migrations run without any transaction wrapping |
+
+```typescript
+migrationsTransactionMode: "each"
+```
+
+See the [Extra Options](/migrations/extra) page for per-migration transaction overrides.
+
+## CLI data source file
+
+The TypeORM CLI needs to know where your `DataSource` is defined. Point to it with the `-d` flag when running CLI commands:
+
+```bash
+npx typeorm migration:run -- -d src/data-source.ts
+```
+
+Your `data-source.ts` file must export a `DataSource` instance as the default export:
+
+```typescript
+import { DataSource } from "typeorm"
+
+export default new DataSource({
+    type: "postgres",
+    host: "localhost",
+    port: 5432,
+    username: "user",
+    password: "password",
+    database: "mydb",
+    synchronize: false,
+    migrations: [__dirname + "/migrations/**/*{.js,.ts}"],
+})
+```

@@ -1,0 +1,191 @@
+---
+title: Entity inheritance
+description: Reduce code duplication using concrete table inheritance or single table inheritance patterns in TypeORM.
+---
+
+TypeORM supports two inheritance patterns for entities: **concrete table inheritance** (each child gets its own table) and **single table inheritance** (all children share one table).
+
+## Concrete table inheritance
+
+Concrete table inheritance is the simplest and most effective pattern. You create a base abstract class with the shared columns and extend it in each concrete entity.
+
+### The problem without inheritance
+
+Consider three entities with duplicated columns:
+
+```typescript
+@Entity()
+export class Photo {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    description: string
+
+    @Column()
+    size: string
+}
+
+@Entity()
+export class Question {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    description: string
+
+    @Column()
+    answersCount: number
+}
+
+@Entity()
+export class Post {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    description: string
+
+    @Column()
+    viewCount: number
+}
+```
+
+### Using a base class
+
+Extract the shared columns into an abstract base class:
+
+```typescript
+export abstract class Content {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    description: string
+}
+```
+
+Then extend it in each entity:
+
+```typescript
+@Entity()
+export class Photo extends Content {
+    @Column()
+    size: string
+}
+```
+
+```typescript
+@Entity()
+export class Question extends Content {
+    @Column()
+    answersCount: number
+}
+```
+
+```typescript
+@Entity()
+export class Post extends Content {
+    @Column()
+    viewCount: number
+}
+```
+
+This creates three separate tables — `photo`, `question`, and `post` — each containing the inherited `id`, `title`, and `description` columns plus their own columns.
+
+<Note>
+All columns, relations, and embeds from parent classes are inherited and created in the final entity tables. The parent class itself does not receive an `@Entity()` decorator — only the concrete children do.
+</Note>
+
+## Single table inheritance
+
+With single table inheritance, multiple classes with their own properties are stored in the same database table. TypeORM uses a discriminator column to determine which class each row belongs to.
+
+<Steps>
+  <Step title="Define the parent entity with @TableInheritance">
+    Mark the parent entity with `@TableInheritance` and specify the discriminator column:
+
+    ```typescript
+    import { Entity, TableInheritance, PrimaryGeneratedColumn, Column } from "typeorm"
+
+    @Entity()
+    @TableInheritance({ column: { type: "varchar", name: "type" } })
+    export class Content {
+        @PrimaryGeneratedColumn()
+        id: number
+
+        @Column()
+        title: string
+
+        @Column()
+        description: string
+    }
+    ```
+  </Step>
+
+  <Step title="Define child entities with @ChildEntity">
+    Each child class uses `@ChildEntity()` instead of `@Entity()`:
+
+    ```typescript
+    import { ChildEntity, Column } from "typeorm"
+    import { Content } from "./Content"
+
+    @ChildEntity()
+    export class Photo extends Content {
+        @Column()
+        size: string
+    }
+    ```
+
+    ```typescript
+    import { ChildEntity, Column } from "typeorm"
+    import { Content } from "./Content"
+
+    @ChildEntity()
+    export class Question extends Content {
+        @Column()
+        answersCount: number
+    }
+    ```
+
+    ```typescript
+    import { ChildEntity, Column } from "typeorm"
+    import { Content } from "./Content"
+
+    @ChildEntity()
+    export class Post extends Content {
+        @Column()
+        viewCount: number
+    }
+    ```
+  </Step>
+</Steps>
+
+This creates a **single** table called `content`. All instances of `Photo`, `Question`, and `Post` are stored in this table. The `type` column stores the child class name and is used to reconstruct the correct class when loading.
+
+<Warning>
+Because all child entities share one table, every child-specific column must be nullable at the database level. This can lead to sparse rows.
+</Warning>
+
+## Choosing between the two patterns
+
+| Pattern | Tables | Query complexity | Use when |
+|---------|--------|-----------------|----------|
+| Concrete table inheritance | One per child entity | Simple — query individual tables | Children have distinct columns, you query each type separately |
+| Single table inheritance | One shared table | Simple — query one table for all types | Children share most columns, you frequently query across all types |
+
+## Using embeds as an alternative
+
+For composition rather than inheritance, consider [embedded entities](/entity/embedded-entities). Embedded entities let you share column groups without using class inheritance.

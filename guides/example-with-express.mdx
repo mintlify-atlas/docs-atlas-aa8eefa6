@@ -1,0 +1,202 @@
+---
+title: Example with Express
+description: Build a simple REST API with Express and TypeORM that supports creating, reading, updating, and deleting users.
+---
+
+This guide walks through building a minimal REST API using Express and TypeORM with a MySQL database. The result is a `/users` endpoint that supports full CRUD operations.
+
+## Project setup
+
+<Steps>
+  <Step title="Create the project directory">
+    ```bash
+    mkdir user
+    cd user
+    npm init
+    ```
+
+    Fill in the required fields during `npm init`.
+  </Step>
+  <Step title="Install TypeScript">
+    ```bash
+    npm install typescript --save-dev
+    ```
+
+    Create a `tsconfig.json` in the project root:
+
+    ```json
+    {
+        "compilerOptions": {
+            "lib": ["es5", "es6", "dom"],
+            "target": "es5",
+            "module": "commonjs",
+            "moduleResolution": "node",
+            "emitDecoratorMetadata": true,
+            "experimentalDecorators": true
+        }
+    }
+    ```
+  </Step>
+  <Step title="Install Express">
+    ```bash
+    npm install express
+    npm install @types/express --save-dev
+    ```
+  </Step>
+  <Step title="Install TypeORM and the database driver">
+    ```bash
+    npm install typeorm reflect-metadata mysql2
+    ```
+
+    - `typeorm` — the ORM
+    - `reflect-metadata` — required by TypeORM decorators; import it before any TypeORM code
+    - `mysql2` — the MySQL driver (swap for your database's driver if needed)
+  </Step>
+</Steps>
+
+## Project structure
+
+```
+user/
+├── src/
+│   ├── entities/
+│   │   └── User.ts
+│   ├── app-data-source.ts
+└──   └── app.ts
+├── package.json
+└── tsconfig.json
+```
+
+## DataSource configuration
+
+Create `src/app-data-source.ts` to configure the database connection:
+
+```typescript
+import { DataSource } from "typeorm"
+
+export const myDataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+    entities: [__dirname + "/entities/**/*{.js,.ts}"],
+    logging: true,
+    synchronize: true,
+})
+```
+
+<Warning>
+  `synchronize: true` automatically alters your database schema to match your entities on every startup. Disable this in production and use migrations instead.
+</Warning>
+
+## User entity
+
+Create `src/entities/User.ts`:
+
+```typescript
+import { Entity, Column, PrimaryGeneratedColumn } from "typeorm"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+}
+```
+
+## Express application
+
+Create `src/app.ts` with the full Express and TypeORM integration:
+
+```typescript
+import "reflect-metadata"
+import * as express from "express"
+import { Request, Response } from "express"
+import { User } from "./entities/User"
+import { myDataSource } from "./app-data-source"
+
+// establish database connection
+try {
+    await myDataSource.initialize()
+    console.log("Data Source has been initialized!")
+} catch (error) {
+    console.error("Error during Data Source initialization:", error)
+}
+
+// create and setup express app
+const app = express()
+app.use(express.json())
+
+// GET /users — list all users
+app.get("/users", async function (req: Request, res: Response) {
+    const users = await myDataSource.getRepository(User).find()
+    res.json(users)
+})
+
+// GET /users/:id — get a single user
+app.get("/users/:id", async function (req: Request, res: Response) {
+    const results = await myDataSource.getRepository(User).findOneBy({
+        id: req.params.id,
+    })
+    return res.send(results)
+})
+
+// POST /users — create a user
+app.post("/users", async function (req: Request, res: Response) {
+    const user = await myDataSource.getRepository(User).create(req.body)
+    const results = await myDataSource.getRepository(User).save(user)
+    return res.send(results)
+})
+
+// PUT /users/:id — update a user
+app.put("/users/:id", async function (req: Request, res: Response) {
+    const user = await myDataSource.getRepository(User).findOneBy({
+        id: req.params.id,
+    })
+    myDataSource.getRepository(User).merge(user, req.body)
+    const results = await myDataSource.getRepository(User).save(user)
+    return res.send(results)
+})
+
+// DELETE /users/:id — delete a user
+app.delete("/users/:id", async function (req: Request, res: Response) {
+    const results = await myDataSource
+        .getRepository(User)
+        .delete(req.params.id)
+    return res.send(results)
+})
+
+app.listen(3000)
+```
+
+## Running the application
+
+Compile TypeScript and start the server:
+
+```bash
+npx tsc
+node src/app.js
+```
+
+The server will be available at `http://localhost:3000`. You can also use [ts-node](https://github.com/TypeStrong/ts-node) to skip the manual compile step during development:
+
+```bash
+npx ts-node src/app.ts
+```
+
+## API reference
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/users` | Return all users |
+| `GET` | `/users/:id` | Return a single user by ID |
+| `POST` | `/users` | Create a new user from request body |
+| `PUT` | `/users/:id` | Update a user by ID with request body fields |
+| `DELETE` | `/users/:id` | Delete a user by ID |

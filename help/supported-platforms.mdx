@@ -1,0 +1,156 @@
+---
+title: Supported Platforms
+description: Platforms and environments where TypeORM runs, including Node.js, browsers, React Native, NativeScript, Expo, Ionic, Cordova, and Electron.
+---
+
+## Requirements
+
+### Node.js
+
+TypeORM requires **Node.js 20 or later**. Every commit is tested against Node.js 20 and 24.
+
+The supported version range (from `package.json`) is:
+
+```
+^20.19.0 || ^22.12.0 || >=24.11.0
+```
+
+### TypeScript
+
+You must enable `experimentalDecorators` and `emitDecoratorMetadata` in your `tsconfig.json`:
+
+```json
+{
+  "compilerOptions": {
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+### reflect-metadata
+
+TypeORM relies on `reflect-metadata` for decorator support. Import it once at the entry point of your application before any TypeORM code runs:
+
+```typescript
+import "reflect-metadata"
+```
+
+---
+
+## Platforms
+
+<CardGroup cols={2}>
+
+<Card title="Node.js" icon="node-js">
+  The primary and fully supported platform. All official database drivers are available. Requires Node.js `^20.19.0 || ^22.12.0 || >=24.11.0`.
+</Card>
+
+<Card title="Browser" icon="browser">
+  Use the [sql.js](https://sql.js.org) driver to run TypeORM entirely in the browser with a WebAssembly-powered SQLite database.
+</Card>
+
+<Card title="React Native" icon="mobile">
+  Supported via the [react-native-sqlite-storage](https://github.com/andpor/react-native-sqlite-storage) plugin. See [typeorm/react-native-example](https://github.com/typeorm/react-native-example) for a working example.
+</Card>
+
+<Card title="Expo" icon="mobile-screen">
+  Supported via the [Expo SQLite API](https://docs.expo.io/versions/latest/sdk/sqlite/). See [typeorm/expo-example](https://github.com/typeorm/expo-example) for a working example.
+</Card>
+
+<Card title="NativeScript" icon="mobile-screen-button">
+  Supported via the `nativescript-sqlite` plugin. Requires NativeScript 4.x or above and **must** be bundled with webpack.
+</Card>
+
+<Card title="Ionic / Cordova" icon="mobile">
+  Supported via the [cordova-sqlite-storage](https://github.com/litehelpers/Cordova-sqlite-storage) plugin. Note that transactions are not supported by that plugin.
+</Card>
+
+<Card title="Capacitor" icon="capacitor">
+  Supported via the Capacitor community SQLite driver. See the [official Capacitor docs](https://github.com/capacitor-community/sqlite/blob/master/docs/TypeORM-Usage-From-5.6.0.md) for setup instructions.
+</Card>
+
+<Card title="Electron" icon="desktop">
+  Electron apps run on Node.js, so all Node.js drivers work. Use the standard TypeORM setup as you would in a server-side Node.js application.
+</Card>
+
+</CardGroup>
+
+---
+
+## Browser Setup
+
+The TypeORM package ships a pre-built ES2015 module in the `browser` folder. Since TypeORM 0.1.7 webpack no longer automatically resolves to this folder, so you must add a `NormalModuleReplacementPlugin` to your webpack config:
+
+```javascript
+plugins: [
+    new webpack.NormalModuleReplacementPlugin(/typeorm$/, function (result) {
+        result.request = result.request.replace(/typeorm/, "typeorm/browser");
+    }),
+    new webpack.ProvidePlugin({
+      'window.SQL': 'sql.js/dist/sql-wasm.js'
+    })
+]
+```
+
+You also need to make the [sql-wasm.wasm](https://github.com/sql-js/sql.js/blob/master/README.md#downloadingusing) file available from your public path.
+
+**Example data source configuration for the browser:**
+
+```typescript
+new DataSource({
+    type: "sqljs",
+    entities: [Photo],
+    synchronize: true,
+})
+```
+
+**Include `reflect-metadata` in your HTML page:**
+
+```html
+<script src="./node_modules/reflect-metadata/Reflect.js"></script>
+```
+
+---
+
+## NativeScript Setup
+
+1. Install webpack support:
+   ```shell
+   tns install webpack
+   ```
+2. Add the SQLite plugin:
+   ```shell
+   tns plugin add nativescript-sqlite
+   ```
+3. Create a `DataSource` in your app's entry point:
+
+   ```typescript
+   import driver from "nativescript-sqlite"
+
+   const dataSource = new DataSource({
+       database: "test.db",
+       type: "nativescript",
+       driver,
+       entities: [Todo],
+       logging: true,
+   })
+   ```
+
+<Warning>
+The `typeorm/browser` package is raw ES7 code with `import`/`export` that cannot run as-is in NativeScript. You **must** bundle it with webpack using `tns run --bundle`.
+</Warning>
+
+See [this NativeScript + Vue example](https://github.com/championswimmer/nativescript-vue-typeorm-sample) for a complete setup.
+
+---
+
+## Ionic / Cordova Setup
+
+Use the [cordova-sqlite-storage](https://github.com/litehelpers/Cordova-sqlite-storage) plugin. For Ionic, a custom webpack config is required — see the official [typeorm/ionic-example](https://github.com/typeorm/ionic-example) for the necessary changes.
+
+For a Cordova-only example, see [typeorm/cordova-example](https://github.com/typeorm/cordova-example).
+
+<Note>
+Transactions are not supported when using the `cordova-sqlite-storage` plugin. See [Cordova SQLite limitations](https://github.com/storesafe/cordova-sqlite-storage#other-limitations) for more details.
+</Note>

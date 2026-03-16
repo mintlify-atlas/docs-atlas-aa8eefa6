@@ -1,0 +1,320 @@
+---
+title: Tree entities
+description: Store hierarchical tree structures in your database using TypeORM's four supported tree patterns.
+---
+
+TypeORM supports four patterns for storing tree structures in a relational database. Each has different trade-offs in read/write performance and query complexity.
+
+<CardGroup cols={2}>
+  <Card title="Adjacency list" icon="list-tree">
+    Simple self-referencing model. Easy to set up, but can't load the full tree in one query.
+  </Card>
+  <Card title="Nested set" icon="layer-group">
+    Very efficient for reads, but expensive for writes. Does not support multiple roots.
+  </Card>
+  <Card title="Materialized path" icon="route">
+    Simple and effective. Each node stores its full path from the root.
+  </Card>
+  <Card title="Closure table" icon="table-cells">
+    Stores all ancestor-descendant pairs in a separate table. Efficient for both reads and writes.
+  </Card>
+</CardGroup>
+
+## Adjacency list
+
+Adjacency list is a self-referencing model using standard `@ManyToOne` / `@OneToMany` relations.
+
+```typescript
+import {
+    Entity,
+    Column,
+    PrimaryGeneratedColumn,
+    ManyToOne,
+    OneToMany,
+} from "typeorm"
+
+@Entity()
+export class Category {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @Column()
+    description: string
+
+    @ManyToOne((type) => Category, (category) => category.children)
+    parent: Category
+
+    @OneToMany((type) => Category, (category) => category.parent)
+    children: Category[]
+}
+```
+
+<Warning>
+`TreeRepository` does not support adjacency list. Use the standard `Repository` with `find` and relation loading instead.
+</Warning>
+
+## Nested set
+
+Nested set is very efficient for reads but slow for writes. It stores left/right boundary values for each node.
+
+```typescript
+import {
+    Entity,
+    Tree,
+    Column,
+    PrimaryGeneratedColumn,
+    TreeChildren,
+    TreeParent,
+} from "typeorm"
+
+@Entity()
+@Tree("nested-set")
+export class Category {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @TreeChildren()
+    children: Category[]
+
+    @TreeParent()
+    parent: Category
+}
+```
+
+<Warning>
+Nested set does not support multiple roots. All nodes must descend from a single root.
+</Warning>
+
+## Materialized path
+
+Materialized path (also called path enumeration) is simple and effective. Each node stores the path from the root as a string.
+
+```typescript
+import {
+    Entity,
+    Tree,
+    Column,
+    PrimaryGeneratedColumn,
+    TreeChildren,
+    TreeParent,
+} from "typeorm"
+
+@Entity()
+@Tree("materialized-path")
+export class Category {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @TreeChildren()
+    children: Category[]
+
+    @TreeParent()
+    parent: Category
+}
+```
+
+## Closure table
+
+Closure table stores all ancestor-descendant relationships in a separate table. This makes both reads and writes efficient.
+
+```typescript
+import {
+    Entity,
+    Tree,
+    Column,
+    PrimaryGeneratedColumn,
+    TreeChildren,
+    TreeParent,
+    TreeLevelColumn,
+} from "typeorm"
+
+@Entity()
+@Tree("closure-table")
+export class Category {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @TreeChildren()
+    children: Category[]
+
+    @TreeParent()
+    parent: Category
+
+    @TreeLevelColumn()
+    level: number
+}
+```
+
+You can customize the closure table name and column names:
+
+```typescript
+@Tree("closure-table", {
+    closureTableName: "category_closure",
+    ancestorColumnName: (column) => "ancestor_" + column.propertyName,
+    descendantColumnName: (column) => "descendant_" + column.propertyName,
+})
+```
+
+## Tree decorators reference
+
+| Decorator | Description |
+|-----------|-------------|
+| `@Tree(type)` | Marks the entity as a tree entity. Type is `"adjacency-list"`, `"nested-set"`, `"materialized-path"`, or `"closure-table"`. |
+| `@TreeParent()` | Marks the property that holds a reference to the parent node. |
+| `@TreeChildren()` | Marks the property that holds an array of child nodes. |
+| `@TreeLevelColumn()` | Marks the column that stores the depth level of the node. |
+
+## Saving tree entities
+
+To build a tree, set the `parent` property on each child entity before saving:
+
+```typescript
+const a1 = new Category()
+a1.name = "a1"
+await dataSource.manager.save(a1)
+
+const a11 = new Category()
+a11.name = "a11"
+a11.parent = a1
+await dataSource.manager.save(a11)
+
+const a12 = new Category()
+a12.name = "a12"
+a12.parent = a1
+await dataSource.manager.save(a12)
+
+const a111 = new Category()
+a111.name = "a111"
+a111.parent = a11
+await dataSource.manager.save(a111)
+
+const a112 = new Category()
+a112.name = "a112"
+a112.parent = a11
+await dataSource.manager.save(a112)
+```
+
+## TreeRepository methods
+
+Use `getTreeRepository(Entity)` to get a `TreeRepository` with tree-specific methods:
+
+```typescript
+const treeRepository = dataSource.manager.getTreeRepository(Category)
+```
+
+### findTrees
+
+Returns all trees with all their descendants nested inside:
+
+```typescript
+const trees = await treeRepository.findTrees()
+
+// Limit depth
+const treesDepth2 = await treeRepository.findTrees({ depth: 2 })
+```
+
+Example output:
+
+```json
+[
+    {
+        "id": 1,
+        "name": "a1",
+        "children": [
+            {
+                "id": 2,
+                "name": "a11",
+                "children": [
+                    { "id": 4, "name": "a111" },
+                    { "id": 5, "name": "a112" }
+                ]
+            },
+            { "id": 3, "name": "a12" }
+        ]
+    }
+]
+```
+
+### findRoots
+
+Returns all root nodes (entities with no parent). Does not load children:
+
+```typescript
+const rootCategories = await treeRepository.findRoots()
+```
+
+### findDescendants / findDescendantsTree
+
+```typescript
+// Flat array of all descendants
+const children = await treeRepository.findDescendants(parentCategory)
+
+// Nested tree of all descendants
+const childrenTree = await treeRepository.findDescendantsTree(parentCategory)
+
+// With depth limit
+const childrenTree = await treeRepository.findDescendantsTree(parentCategory, { depth: 2 })
+```
+
+### findAncestors / findAncestorsTree
+
+```typescript
+// Flat array of all ancestors
+const parents = await treeRepository.findAncestors(childCategory)
+
+// Nested tree of all ancestors
+const parentsTree = await treeRepository.findAncestorsTree(childCategory)
+```
+
+### countDescendants / countAncestors
+
+```typescript
+const childrenCount = await treeRepository.countDescendants(parentCategory)
+const parentsCount = await treeRepository.countAncestors(childCategory)
+```
+
+### createDescendantsQueryBuilder / createAncestorsQueryBuilder
+
+For custom filtering using a query builder:
+
+```typescript
+const children = await treeRepository
+    .createDescendantsQueryBuilder(
+        "category",
+        "categoryClosure",
+        parentCategory,
+    )
+    .andWhere("category.type = 'secondary'")
+    .getMany()
+
+const parents = await treeRepository
+    .createAncestorsQueryBuilder("category", "categoryClosure", childCategory)
+    .andWhere("category.type = 'secondary'")
+    .getMany()
+```
+
+### Loading relations with tree methods
+
+Most tree methods accept a `relations` option:
+
+```typescript
+const treeCategoriesWithRelations = await treeRepository.findTrees({
+    relations: ["sites"],
+})
+
+const parentsWithRelations = await treeRepository.findAncestors(childCategory, {
+    relations: ["members"],
+})
+```

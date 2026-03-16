@@ -1,0 +1,75 @@
+---
+title: Delete query builder
+description: Build DELETE queries with QueryBuilder, including hard deletes, soft deletes, and restoring soft-deleted rows.
+---
+
+You can create `DELETE` queries using `QueryBuilder`. This is the most efficient way to delete records from your database.
+
+## Hard delete
+
+```typescript
+await myDataSource
+    .createQueryBuilder()
+    .delete()
+    .from(User)
+    .where("id = :id", { id: 1 })
+    .execute()
+```
+
+This produces:
+
+```sql
+DELETE FROM users WHERE id = 1
+```
+
+<Warning>
+  If you do not provide a WHERE clause, all rows in the table will be deleted. Always verify your WHERE condition before executing a delete query.
+</Warning>
+
+## Soft delete
+
+Soft delete sets the `@DeleteDateColumn` on matching rows instead of removing them. Rows with a value in `deletedAt` are automatically excluded from all subsequent queries.
+
+```typescript
+await myDataSource
+    .getRepository(User)
+    .createQueryBuilder()
+    .softDelete()
+    .where("id = :id", { id: 1 })
+    .execute()
+```
+
+Your entity must have a `@DeleteDateColumn`:
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column, DeleteDateColumn } from "typeorm"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @DeleteDateColumn()
+    deletedAt?: Date
+}
+```
+
+## Restore soft-deleted rows
+
+Restore rows that were previously soft-deleted by clearing their `@DeleteDateColumn`:
+
+```typescript
+await myDataSource
+    .getRepository(User)
+    .createQueryBuilder()
+    .restore()
+    .where("id = :id", { id: 1 })
+    .execute()
+```
+
+<Note>
+  The `softDelete()` and `restore()` methods require the entity to have a `@DeleteDateColumn` column. If the column is not present, TypeORM will throw an error.
+</Note>

@@ -1,0 +1,270 @@
+---
+title: "Null and Undefined Handling"
+description: "How TypeORM handles null and undefined values in WHERE conditions across high-level APIs and QueryBuilder"
+---
+
+In TypeORM `WHERE` conditions, `null` and `undefined` are not valid values in most contexts. By default, TypeORM throws an error when it encounters either at runtime. This behavior is configurable through the `invalidWhereValuesBehavior` option on your `DataSource`.
+
+<Warning>
+  `invalidWhereValuesBehavior` applies to high-level operations — `find` methods, repository methods, and EntityManager methods. It does **not** affect QueryBuilder's `.where()`, `.andWhere()`, or `.orWhere()` directly. QueryBuilder is a low-level API where null and undefined values pass through as-is.
+</Warning>
+
+## Default Behavior
+
+By default, TypeORM throws a `TypeORMError` when it encounters `null` or `undefined` in a WHERE condition:
+
+```typescript
+// Both of these throw an error by default
+const posts1 = await repository.find({
+    where: { text: null },
+})
+// TypeORMError: Null value encountered in property 'text' of a where condition.
+
+const posts2 = await repository.find({
+    where: { text: undefined },
+})
+// TypeORMError: Undefined value encountered in property 'text' of a where condition.
+```
+
+To explicitly match SQL `NULL` values, use the `IsNull()` operator:
+
+```typescript
+import { IsNull } from "typeorm"
+
+const posts = await repository.find({
+    where: { text: IsNull() },
+})
+// Generates: WHERE text IS NULL
+```
+
+## Configuring the Behavior
+
+Customize how `null` and `undefined` are handled via `invalidWhereValuesBehavior` in your DataSource options:
+
+```typescript
+const dataSource = new DataSource({
+    // ... other options
+    invalidWhereValuesBehavior: {
+        null: "ignore" | "sql-null" | "throw",
+        undefined: "ignore" | "throw",
+    },
+})
+```
+
+### Null Behavior Options
+
+<Tabs>
+  <Tab title="'throw' (default)">
+    Throws a `TypeORMError` when `null` is encountered in a WHERE condition:
+
+    ```typescript
+    const dataSource = new DataSource({
+        // ...
+        invalidWhereValuesBehavior: { null: "throw" },
+    })
+
+    await repository.find({ where: { text: null } })
+    // TypeORMError: Null value encountered in property 'text' of a where condition.
+    // To match with SQL NULL, the IsNull() operator must be used.
+    ```
+  </Tab>
+
+  <Tab title="'ignore'">
+    The property is silently skipped — it is excluded from the WHERE clause entirely:
+
+    ```typescript
+    const dataSource = new DataSource({
+        // ...
+        invalidWhereValuesBehavior: { null: "ignore" },
+    })
+
+    // Returns ALL posts — the null `text` filter is ignored
+    const posts = await repository.find({ where: { text: null } })
+    ```
+  </Tab>
+
+  <Tab title="'sql-null'">
+    Transforms JavaScript `null` into a SQL `IS NULL` condition:
+
+    ```typescript
+    const dataSource = new DataSource({
+        // ...
+        invalidWhereValuesBehavior: { null: "sql-null" },
+    })
+
+    // Returns only posts where the `text` column is NULL in the database
+    const posts = await repository.find({ where: { text: null } })
+    // Generates: WHERE text IS NULL
+    ```
+  </Tab>
+</Tabs>
+
+### Undefined Behavior Options
+
+<Tabs>
+  <Tab title="'throw' (default)">
+    Throws a `TypeORMError` when `undefined` is encountered in a WHERE condition:
+
+    ```typescript
+    const dataSource = new DataSource({
+        // ...
+        invalidWhereValuesBehavior: { undefined: "throw" },
+    })
+
+    await repository.find({ where: { text: undefined } })
+    // TypeORMError: Undefined value encountered in property 'text' of a where condition.
+    ```
+
+    <Note>
+      This only applies to explicitly set `undefined` values. Properties omitted from the `where` object entirely are always ignored.
+    </Note>
+  </Tab>
+
+  <Tab title="'ignore'">
+    The property is silently skipped — it is excluded from the WHERE clause:
+
+    ```typescript
+    const dataSource = new DataSource({
+        // ...
+        invalidWhereValuesBehavior: { undefined: "ignore" },
+    })
+
+    // Returns ALL posts — the undefined `text` filter is ignored
+    const posts = await repository.find({ where: { text: undefined } })
+    ```
+  </Tab>
+</Tabs>
+
+## Using Both Options Together
+
+You can configure `null` and `undefined` behavior independently:
+
+```typescript
+const dataSource = new DataSource({
+    // ...
+    invalidWhereValuesBehavior: {
+        null: "sql-null",
+        undefined: "throw",
+    },
+})
+```
+
+With this configuration:
+1. JavaScript `null` in a WHERE condition generates a SQL `IS NULL` check.
+2. JavaScript `undefined` in a WHERE condition throws an error.
+3. Properties that are not present in the `where` object are still ignored.
+
+This is useful when you want to be explicit about matching NULL database values while catching programming errors where `undefined` slips in unintentionally.
+
+## Supported Operations
+
+`invalidWhereValuesBehavior` applies to these high-level TypeORM APIs:
+
+### Find Operations
+
+```typescript
+// Repository methods
+await repository.find({ where: { text: null } })        // Respects setting
+await repository.findOne({ where: { text: null } })     // Respects setting
+await repository.findBy({ text: null })                 // Respects setting
+await repository.findOneBy({ text: null })              // Respects setting
+
+// EntityManager methods
+await manager.find(Post, { where: { text: null } })     // Respects setting
+await manager.findOne(Post, { where: { text: null } })  // Respects setting
+```
+
+### Repository and EntityManager Write Methods
+
+```typescript
+await repository.update({ text: null }, { title: "Updated" })  // Respects setting
+await repository.delete({ text: null })                        // Respects setting
+await manager.update(Post, { text: null }, { title: "Updated" }) // Respects setting
+await manager.delete(Post, { text: null })                       // Respects setting
+await manager.softDelete(Post, { text: null })                   // Respects setting
+```
+
+### QueryBuilder with `setFindOptions`
+
+`setFindOptions()` routes through the find-options path, so it also respects the setting:
+
+```typescript
+await dataSource
+    .createQueryBuilder(Post, "post")
+    .setFindOptions({ where: { text: null } })  // Respects setting
+    .getMany()
+```
+
+## QueryBuilder `.where()` Is Not Affected
+
+QueryBuilder's `.where()`, `.andWhere()`, and `.orWhere()` bypass this setting entirely. Null and undefined values pass through as-is:
+
+```typescript
+// Does NOT respect invalidWhereValuesBehavior
+await dataSource
+    .createQueryBuilder()
+    .update(Post)
+    .set({ title: "Updated" })
+    .where({ text: null })
+    .execute()
+```
+
+### How `null` Behaves in QueryBuilder `.where()`
+
+Passing `null` in an object-style `.where()` generates a SQL equality check against `NULL`:
+
+```typescript
+await dataSource
+    .createQueryBuilder(Post, "post")
+    .where({ text: null })
+    .getMany()
+// Generates: WHERE post.text = NULL
+```
+
+In SQL, `column = NULL` is **always false**. This query returns zero results. Use `IsNull()` instead:
+
+```typescript
+import { IsNull } from "typeorm"
+
+await dataSource
+    .createQueryBuilder(Post, "post")
+    .where({ text: IsNull() })
+    .getMany()
+// Generates: WHERE post.text IS NULL
+```
+
+Or use a string condition:
+
+```typescript
+await dataSource
+    .createQueryBuilder(Post, "post")
+    .where("post.text IS NULL")
+    .getMany()
+```
+
+### How `undefined` Behaves in QueryBuilder `.where()`
+
+Passing `undefined` in an object-style `.where()` generates the same `WHERE column = NULL` pattern — also always false and returning zero results:
+
+```typescript
+await dataSource
+    .createQueryBuilder(Post, "post")
+    .where({ text: undefined })
+    .getMany()
+// Generates: WHERE post.text = NULL  — returns zero results
+```
+
+## Behavior Summary
+
+| Value | High-level API (`find`/repository/manager) | QueryBuilder `.where()` |
+|---|---|---|
+| `null` with `"ignore"` | Property skipped — no filter | `WHERE col = NULL` — zero results |
+| `null` with `"sql-null"` | `WHERE col IS NULL` | `WHERE col = NULL` — zero results |
+| `null` with `"throw"` (default) | Throws `TypeORMError` | `WHERE col = NULL` — zero results |
+| `undefined` with `"ignore"` | Property skipped — no filter | `WHERE col = NULL` — zero results |
+| `undefined` with `"throw"` (default) | Throws `TypeORMError` | `WHERE col = NULL` — zero results |
+| `IsNull()` | `WHERE col IS NULL` | `WHERE col IS NULL` |
+
+<Tip>
+  Always use `IsNull()` when you intend to match SQL NULL values. It works correctly in both high-level and QueryBuilder contexts.
+</Tip>

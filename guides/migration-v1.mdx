@@ -1,0 +1,418 @@
+---
+title: Migrating to v1
+description: Breaking changes and migration steps for upgrading from TypeORM 0.3.x to 1.0.
+---
+
+This guide covers every breaking change introduced in TypeORM 1.0. Work through each section that applies to your project.
+
+## Runtime requirements
+
+The minimum supported JavaScript version is now **ES2023**, which requires **Node.js 20 or later**. Upgrade your Node.js version before updating TypeORM.
+
+## Database driver changes
+
+### MySQL / MariaDB
+
+<AccordionGroup>
+  <Accordion title="connectorPackage option removed">
+    The `connectorPackage` option and support for the legacy `mysql` client have been removed. TypeORM now uses `mysql2` exclusively. Replace `mysql` with `mysql2` in your dependencies:
+
+    ```bash
+    npm uninstall mysql
+    npm install mysql2
+    ```
+  </Accordion>
+  <Accordion title="legacySpatialSupport defaults to false">
+    TypeORM now uses the standard `ST_GeomFromText` / `ST_AsText` functions (MySQL 5.7+ / MySQL 8.0+). If you are on MySQL 5.6 or earlier with spatial types, opt back in:
+
+    ```typescript
+    new DataSource({
+        type: "mysql",
+        legacySpatialSupport: true,
+        // ...
+    })
+    ```
+  </Accordion>
+  <Accordion title="width and zerofill column options removed">
+    MySQL 8.4 removed display width for integers and `ZEROFILL`. Remove these options from your column definitions:
+
+    ```typescript
+    // Before
+    @Column({ type: "int", width: 9, zerofill: true })
+    postCode: number
+
+    // After
+    @Column({ type: "int" })
+    postCode: number
+    ```
+
+    Use `String.prototype.padStart()` or the MySQL `LPAD()` function in your application if you need zero-padded display output.
+  </Accordion>
+</AccordionGroup>
+
+### SQLite
+
+The `sqlite3` driver has been replaced by `better-sqlite3` as the primary SQLite driver:
+
+```typescript
+new DataSource({
+    type: "better-sqlite3", // was "sqlite"
+    database: "db.sqlite",
+})
+```
+
+| Change | Before | After |
+|---|---|---|
+| Driver type | `"sqlite"` | `"better-sqlite3"` |
+| `busyTimeout` option | `busyTimeout: 2000` | `timeout: 2000` |
+| `flags` option | C-level open flags | Use `readonly` or `enableWAL` instead |
+
+### SAP HANA
+
+Several deprecated SAP HANA connection aliases were removed:
+
+| Removed | Replacement |
+|---|---|
+| `hanaClientDriver` | `driver` |
+| `pool.max` | `pool.maxConnectedOrPooled` |
+| `pool.requestTimeout` | `pool.maxWaitTimeoutIfPoolExhausted` |
+| `pool.idleTimeout` | `pool.maxPooledIdleTime` (seconds) |
+| `pool.min`, `pool.maxWaitingRequests`, `pool.checkInterval` | No replacement |
+
+### MongoDB
+
+TypeORM now requires **MongoDB driver v7 or later** (`^7.0.0`).
+
+<AccordionGroup>
+  <Accordion title="Removed connection options">
+    | Removed option | Replacement |
+    |---|---|
+    | `appname` | `appName` |
+    | `fsync` | `writeConcern: { journal: true }` |
+    | `j` | `writeConcern: { journal: true }` |
+    | `keepAlive` / `keepAliveInitialDelay` | Remove — always enabled since driver v6 |
+    | `ssl` | `tls` |
+    | `sslCA` | `tlsCAFile` |
+    | `sslCert` / `sslKey` | `tlsCertificateKeyFile` |
+    | `sslPass` | `tlsCertificateKeyFilePassword` |
+    | `sslValidate` | `tlsAllowInvalidCertificates` (inverted) |
+    | `useNewUrlParser` / `useUnifiedTopology` | Remove — no-op since driver v4 |
+    | `w` | `writeConcern: { w: 1 }` |
+    | `wtimeout` / `wtimeoutMS` | `writeConcern: { wtimeoutMS: 2500 }` |
+  </Accordion>
+  <Accordion title="stats() method removed">
+    `MongoQueryRunner.stats()`, `MongoEntityManager.stats()`, and `MongoRepository.stats()` have been removed. Use the `$collStats` aggregation stage instead:
+
+    ```typescript
+    // Before
+    const stats = await mongoRepository.stats()
+    console.log(stats.count)
+
+    // After
+    const [stats] = await dataSource.mongoManager
+        .aggregate(MyEntity, [{ $collStats: { storageStats: {} } }])
+        .toArray()
+    console.log(stats.storageStats.count)
+    ```
+  </Accordion>
+  <Accordion title="getMongoRepository and getMongoManager globals removed">
+    ```typescript
+    // Before
+    import { getMongoManager, getMongoRepository } from "typeorm"
+    const manager = getMongoManager()
+    const repository = getMongoRepository(User)
+
+    // After
+    const manager = dataSource.mongoManager
+    const repository = dataSource.getMongoRepository(User)
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### MS SQL Server
+
+The `domain` option on `SqlServerConnectionCredentialsOptions` has been removed. Use the `authentication` option with NTLM:
+
+```typescript
+// Before
+new DataSource({ type: "mssql", domain: "MYDOMAIN", username: "user", password: "pass" })
+
+// After
+new DataSource({
+    type: "mssql",
+    authentication: {
+        type: "ntlm",
+        options: { domain: "MYDOMAIN", userName: "user", password: "pass" },
+    },
+})
+```
+
+## DataSource API
+
+### Connection renamed to DataSource
+
+`Connection` (deprecated in v0.3) and its alias `ConnectionOptions` have been fully removed. Use `DataSource` and `DataSourceOptions`:
+
+| Before | After |
+|---|---|
+| `Connection` | `DataSource` |
+| `ConnectionOptions` | `DataSourceOptions` |
+| `connection.connect()` | `dataSource.initialize()` |
+| `connection.close()` | `dataSource.destroy()` |
+
+### ConnectionManager removed
+
+`ConnectionManager` has been removed. Manage `DataSource` instances directly in your application instead.
+
+## Removed global functions
+
+All deprecated global convenience functions have been removed. Use the equivalent methods on your `DataSource` instance:
+
+```typescript
+// Before
+import { getRepository, createQueryBuilder, getConnection } from "typeorm"
+const repo = getRepository(User)
+const qb = createQueryBuilder("user")
+
+// After
+const repo = dataSource.getRepository(User)
+const qb = dataSource.createQueryBuilder("user")
+```
+
+Removed functions: `createConnection`, `createConnections`, `getConnection`, `getConnectionManager`, `getConnectionOptions`, `getManager`, `getSqljsManager`, `getRepository`, `getTreeRepository`, `createQueryBuilder`.
+
+## Column changes
+
+### readonly option removed
+
+The `readonly` column option has been removed. Use `update: false` instead (note the inverted value):
+
+```typescript
+// Before
+@Column({ readonly: true })
+authorName: string
+
+// After
+@Column({ update: false })
+authorName: string
+```
+
+## Repository changes
+
+### findByIds removed
+
+Use `findBy` with the `In` operator:
+
+```typescript
+// Before
+const users = await repository.findByIds([1, 2, 3])
+
+// After
+import { In } from "typeorm"
+const users = await repository.findBy({ id: In([1, 2, 3]) })
+```
+
+### exist removed
+
+```typescript
+// Before
+const hasUsers = await userRepository.exist({ where: { isActive: true } })
+
+// After
+const hasUsers = await userRepository.exists({ where: { isActive: true } })
+```
+
+### AbstractRepository, @EntityRepository, and getCustomRepository removed
+
+These were deprecated in v0.3. Use `Repository.extend()` instead:
+
+```typescript
+// Before
+@EntityRepository(User)
+class UserRepository extends AbstractRepository<User> {
+    findByName(name: string) {
+        return this.repository.findOneBy({ name })
+    }
+}
+const userRepo = dataSource.getCustomRepository(UserRepository)
+
+// After
+const UserRepository = dataSource.getRepository(User).extend({
+    findByName(name: string) {
+        return this.findOneBy({ name })
+    },
+})
+```
+
+### @RelationCount and loadRelationCountAndMap removed
+
+Use `@VirtualColumn` with a sub-query:
+
+```typescript
+// Before
+@RelationCount((post: Post) => post.categories)
+categoryCount: number
+
+// After
+@VirtualColumn({
+    query: (alias) =>
+        `SELECT COUNT(*) FROM post_categories_category WHERE postId = ${alias}.id`,
+})
+categoryCount: number
+```
+
+## QueryBuilder changes
+
+### printSql renamed to logQuery
+
+```typescript
+// Before
+.printSql().getMany()
+
+// After
+.logQuery().getMany()
+```
+
+### onConflict removed
+
+Use `orIgnore()` or `orUpdate()` instead:
+
+```typescript
+// Before
+.onConflict(`("id") DO NOTHING`)
+
+// After
+.orIgnore()
+
+// Before
+.onConflict(`("id") DO UPDATE SET "title" = :title`).setParameter("title", post.title)
+
+// After
+.orUpdate(["title"], ["id"])
+```
+
+### Deprecated lock modes removed
+
+```typescript
+// Before
+.setLock("pessimistic_partial_write")
+
+// After
+.setLock("pessimistic_write").setOnLocked("skip_locked")
+
+// Before
+.setLock("pessimistic_write_or_fail")
+
+// After
+.setLock("pessimistic_write").setOnLocked("nowait")
+```
+
+## Configuration changes
+
+### invalidWhereValuesBehavior defaults to throw
+
+In v0.3, `null` and `undefined` values in `where` conditions were silently ignored. In v1.0, both throw a `TypeORMError` by default:
+
+```typescript
+// v0.3: silently returned all posts
+// v1.0: throws TypeORMError
+await repository.find({ where: { text: null } })
+```
+
+To match null values, use the `IsNull()` operator:
+
+```typescript
+import { IsNull } from "typeorm"
+await repository.find({ where: { text: IsNull() } })
+```
+
+To restore the v0.3 behavior:
+
+```typescript
+new DataSource({
+    invalidWhereValuesBehavior: {
+        null: "ignore",
+        undefined: "ignore",
+    },
+})
+```
+
+### TYPEORM_* environment variables removed
+
+The `ConnectionOptionsEnvReader` and `TYPEORM_*` environment variable configuration have been removed. Use a TypeScript or JavaScript config file instead:
+
+```typescript
+// ormconfig.ts
+export default {
+    type: process.env.DB_TYPE,
+    url: process.env.DB_URL,
+    // ...
+}
+```
+
+## IoC container support removed
+
+`useContainer()`, `getFromContainer()`, `ContainerInterface`, `ContainedType`, and `UseContainerOptions` have been removed. The `typeorm-typedi-extensions` and `typeorm-routing-controllers-extensions` packages are no longer compatible.
+
+### Migration for NestJS users
+
+No changes needed — `@nestjs/typeorm` has its own integration that does not use TypeORM's removed container system.
+
+### Migration for other DI frameworks
+
+Register `DataSource` as a provider in your container and inject it where needed:
+
+```typescript
+// typedi example
+import { Container } from "typedi"
+
+const dataSource = new DataSource({ /* ... */ })
+await dataSource.initialize()
+Container.set(DataSource, dataSource)
+Container.set("UserRepository", dataSource.getRepository(User))
+```
+
+If you used `typeorm-typedi-extensions` to inject `EntityManager` or repositories, access them from the `DataSource` directly:
+
+```typescript
+// Before (typeorm-typedi-extensions)
+class UserService {
+    @InjectManager() private manager: EntityManager
+    @InjectRepository(User) private userRepository: Repository<User>
+}
+
+// After
+class UserService {
+    private manager: EntityManager
+    private userRepository: Repository<User>
+
+    constructor(dataSource: DataSource) {
+        this.manager = dataSource.manager
+        this.userRepository = dataSource.getRepository(User)
+    }
+}
+```
+
+## Migration changes
+
+### getAllMigrations renamed to getMigrations
+
+```typescript
+// Before
+const migrations = await migrationExecutor.getAllMigrations()
+
+// After
+const migrations = migrationExecutor.getMigrations()
+```
+
+### loadedTables and loadedViews removed from QueryRunner
+
+```typescript
+// Before
+const tables = queryRunner.loadedTables
+const views = queryRunner.loadedViews
+
+// After
+const tables = await queryRunner.getTables()
+const views = await queryRunner.getViews()
+```

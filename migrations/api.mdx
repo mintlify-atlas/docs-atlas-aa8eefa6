@@ -1,0 +1,530 @@
+---
+title: QueryRunner API
+description: Full reference for the QueryRunner schema-building API available inside migration up and down methods.
+---
+
+Inside your migration's `up` and `down` methods, you have access to a `QueryRunner` instance. In addition to `queryRunner.query()` for raw SQL, the QueryRunner exposes a typed API for common schema operations.
+
+## Complete example
+
+```typescript
+import {
+    MigrationInterface,
+    QueryRunner,
+    Table,
+    TableIndex,
+    TableColumn,
+    TableForeignKey,
+} from "typeorm"
+
+export class QuestionRefactoringTIMESTAMP implements MigrationInterface {
+    async up(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.createTable(
+            new Table({
+                name: "question",
+                columns: [
+                    {
+                        name: "id",
+                        type: "int",
+                        isPrimary: true,
+                    },
+                    {
+                        name: "name",
+                        type: "varchar",
+                    },
+                ],
+            }),
+            true,
+        )
+
+        await queryRunner.createIndex(
+            "question",
+            new TableIndex({
+                name: "IDX_QUESTION_NAME",
+                columnNames: ["name"],
+            }),
+        )
+
+        await queryRunner.createTable(
+            new Table({
+                name: "answer",
+                columns: [
+                    {
+                        name: "id",
+                        type: "int",
+                        isPrimary: true,
+                    },
+                    {
+                        name: "name",
+                        type: "varchar",
+                    },
+                    {
+                        name: "created_at",
+                        type: "timestamp",
+                        default: "now()",
+                    },
+                ],
+            }),
+            true,
+        )
+
+        await queryRunner.addColumn(
+            "answer",
+            new TableColumn({
+                name: "questionId",
+                type: "int",
+            }),
+        )
+
+        await queryRunner.createForeignKey(
+            "answer",
+            new TableForeignKey({
+                columnNames: ["questionId"],
+                referencedColumnNames: ["id"],
+                referencedTableName: "question",
+                onDelete: "CASCADE",
+            }),
+        )
+    }
+
+    async down(queryRunner: QueryRunner): Promise<void> {
+        const table = await queryRunner.getTable("answer")
+        const foreignKey = table.foreignKeys.find(
+            (fk) => fk.columnNames.indexOf("questionId") !== -1,
+        )
+        await queryRunner.dropForeignKey("answer", foreignKey)
+        await queryRunner.dropColumn("answer", "questionId")
+        await queryRunner.dropTable("answer")
+        await queryRunner.dropIndex("question", "IDX_QUESTION_NAME")
+        await queryRunner.dropTable("question")
+    }
+}
+```
+
+## Introspection methods
+
+### `getDatabases`
+
+```typescript
+getDatabases(): Promise<string[]>
+```
+
+Returns all available database names including system databases.
+
+### `getSchemas`
+
+```typescript
+getSchemas(database?: string): Promise<string[]>
+```
+
+- `database` — if specified, returns schemas of that database
+
+Returns all available schema names. Useful for SQL Server and PostgreSQL only.
+
+### `getTable`
+
+```typescript
+getTable(tableName: string): Promise<Table | undefined>
+```
+
+Loads a table by name from the database.
+
+### `getTables`
+
+```typescript
+getTables(tableNames: string[]): Promise<Table[]>
+```
+
+Loads multiple tables by name.
+
+### `hasDatabase`
+
+```typescript
+hasDatabase(database: string): Promise<boolean>
+```
+
+Checks if a database with the given name exists.
+
+### `hasSchema`
+
+```typescript
+hasSchema(schema: string): Promise<boolean>
+```
+
+Checks if a schema with the given name exists. Used only for SQL Server and PostgreSQL.
+
+### `hasTable`
+
+```typescript
+hasTable(table: Table | string): Promise<boolean>
+```
+
+Checks if a table exists.
+
+### `hasColumn`
+
+```typescript
+hasColumn(table: Table | string, columnName: string): Promise<boolean>
+```
+
+Checks if a column exists in the given table.
+
+## Database and schema methods
+
+### `createDatabase`
+
+```typescript
+createDatabase(database: string, ifNotExists?: boolean): Promise<void>
+```
+
+- `ifNotExists` — when `true`, silently ignores if the database already exists
+
+### `dropDatabase`
+
+```typescript
+dropDatabase(database: string, ifExists?: boolean): Promise<void>
+```
+
+- `ifExists` — when `true`, silently ignores if the database does not exist
+
+### `createSchema`
+
+```typescript
+createSchema(schemaPath: string, ifNotExists?: boolean): Promise<void>
+```
+
+- `schemaPath` — schema name. For SQL Server, accepts `'dbName.schemaName'` format.
+
+### `dropSchema`
+
+```typescript
+dropSchema(schemaPath: string, ifExists?: boolean, isCascade?: boolean): Promise<void>
+```
+
+- `isCascade` — if `true`, drops all contained objects (PostgreSQL only)
+
+## Table methods
+
+### `createTable`
+
+```typescript
+createTable(
+    table: Table,
+    ifNotExists?: boolean,
+    createForeignKeys?: boolean,
+    createIndices?: boolean
+): Promise<void>
+```
+
+- `createForeignKeys` — default `true`
+- `createIndices` — default `true`
+
+### `dropTable`
+
+```typescript
+dropTable(
+    table: Table | string,
+    ifExists?: boolean,
+    dropForeignKeys?: boolean,
+    dropIndices?: boolean
+): Promise<void>
+```
+
+### `renameTable`
+
+```typescript
+renameTable(oldTableOrName: Table | string, newTableName: string): Promise<void>
+```
+
+### `createView`
+
+```typescript
+createView(view: View, syncWithMetadata?: boolean, oldView?: View): Promise<void>
+```
+
+### `dropView`
+
+```typescript
+dropView(view: View | string, ifExists?: boolean): Promise<void>
+```
+
+## Column methods
+
+### `addColumn`
+
+```typescript
+addColumn(table: Table | string, column: TableColumn): Promise<void>
+```
+
+### `addColumns`
+
+```typescript
+addColumns(table: Table | string, columns: TableColumn[]): Promise<void>
+```
+
+### `renameColumn`
+
+```typescript
+renameColumn(
+    table: Table | string,
+    oldColumnOrName: TableColumn | string,
+    newColumnOrName: TableColumn | string
+): Promise<void>
+```
+
+### `changeColumn`
+
+```typescript
+changeColumn(
+    table: Table | string,
+    oldColumn: TableColumn | string,
+    newColumn: TableColumn
+): Promise<void>
+```
+
+### `changeColumns`
+
+```typescript
+changeColumns(
+    table: Table | string,
+    changedColumns: { oldColumn: TableColumn; newColumn: TableColumn }[]
+): Promise<void>
+```
+
+### `dropColumn`
+
+```typescript
+dropColumn(table: Table | string, column: TableColumn | string, ifExists?: boolean): Promise<void>
+```
+
+### `dropColumns`
+
+```typescript
+dropColumns(table: Table | string, columns: TableColumn[] | string[], ifExists?: boolean): Promise<void>
+```
+
+## Primary key methods
+
+### `createPrimaryKey`
+
+```typescript
+createPrimaryKey(table: Table | string, columnNames: string[]): Promise<void>
+```
+
+### `updatePrimaryKeys`
+
+```typescript
+updatePrimaryKeys(table: Table | string, columns: TableColumn[]): Promise<void>
+```
+
+Updates composite primary keys.
+
+### `dropPrimaryKey`
+
+```typescript
+dropPrimaryKey(table: Table | string, constraintName?: string, ifExists?: boolean): Promise<void>
+```
+
+## Unique constraint methods
+
+<Note>
+  Unique constraint methods do not work for MySQL, which stores unique constraints as unique indices. Use `createIndex` / `dropIndex` instead.
+</Note>
+
+### `createUniqueConstraint`
+
+```typescript
+createUniqueConstraint(table: Table | string, uniqueConstraint: TableUnique): Promise<void>
+```
+
+### `createUniqueConstraints`
+
+```typescript
+createUniqueConstraints(table: Table | string, uniqueConstraints: TableUnique[]): Promise<void>
+```
+
+### `dropUniqueConstraint`
+
+```typescript
+dropUniqueConstraint(table: Table | string, uniqueOrName: TableUnique | string, ifExists?: boolean): Promise<void>
+```
+
+### `dropUniqueConstraints`
+
+```typescript
+dropUniqueConstraints(table: Table | string, uniqueConstraints: TableUnique[], ifExists?: boolean): Promise<void>
+```
+
+## Check constraint methods
+
+<Note>
+  MySQL does not support check constraints.
+</Note>
+
+### `createCheckConstraint`
+
+```typescript
+createCheckConstraint(table: Table | string, checkConstraint: TableCheck): Promise<void>
+```
+
+### `createCheckConstraints`
+
+```typescript
+createCheckConstraints(table: Table | string, checkConstraints: TableCheck[]): Promise<void>
+```
+
+### `dropCheckConstraint`
+
+```typescript
+dropCheckConstraint(table: Table | string, checkOrName: TableCheck | string, ifExists?: boolean): Promise<void>
+```
+
+### `dropCheckConstraints`
+
+```typescript
+dropCheckConstraints(table: Table | string, checkConstraints: TableCheck[], ifExists?: boolean): Promise<void>
+```
+
+## Exclusion constraint methods
+
+<Note>
+  Only PostgreSQL supports exclusion constraints.
+</Note>
+
+### `createExclusionConstraint`
+
+```typescript
+createExclusionConstraint(table: Table | string, exclusionConstraint: TableExclusion): Promise<void>
+```
+
+### `createExclusionConstraints`
+
+```typescript
+createExclusionConstraints(table: Table | string, exclusionConstraints: TableExclusion[]): Promise<void>
+```
+
+### `dropExclusionConstraint`
+
+```typescript
+dropExclusionConstraint(table: Table | string, exclusionOrName: TableExclusion | string, ifExists?: boolean): Promise<void>
+```
+
+### `dropExclusionConstraints`
+
+```typescript
+dropExclusionConstraints(table: Table | string, exclusionConstraints: TableExclusion[], ifExists?: boolean): Promise<void>
+```
+
+## Foreign key methods
+
+### `createForeignKey`
+
+```typescript
+createForeignKey(table: Table | string, foreignKey: TableForeignKey): Promise<void>
+```
+
+### `createForeignKeys`
+
+```typescript
+createForeignKeys(table: Table | string, foreignKeys: TableForeignKey[]): Promise<void>
+```
+
+### `dropForeignKey`
+
+```typescript
+dropForeignKey(table: Table | string, foreignKeyOrName: TableForeignKey | string, ifExists?: boolean): Promise<void>
+```
+
+### `dropForeignKeys`
+
+```typescript
+dropForeignKeys(table: Table | string, foreignKeys: TableForeignKey[], ifExists?: boolean): Promise<void>
+```
+
+## Index methods
+
+### `createIndex`
+
+```typescript
+createIndex(table: Table | string, index: TableIndex): Promise<void>
+```
+
+### `createIndices`
+
+```typescript
+createIndices(table: Table | string, indices: TableIndex[]): Promise<void>
+```
+
+### `dropIndex`
+
+```typescript
+dropIndex(table: Table | string, index: TableIndex | string, ifExists?: boolean): Promise<void>
+```
+
+### `dropIndices`
+
+```typescript
+dropIndices(table: Table | string, indices: TableIndex[], ifExists?: boolean): Promise<void>
+```
+
+## Utility methods
+
+### `clearTable`
+
+```typescript
+clearTable(tableName: string, options?: { cascade?: boolean }): Promise<void>
+```
+
+- `cascade` — clears rows in tables with foreign keys (PostgreSQL/CockroachDB and Oracle only). Default `false`.
+
+<Warning>
+  `clearTable` uses SQL `TRUNCATE`, which cannot be rolled back inside a transaction.
+</Warning>
+
+### `enableSqlMemory`
+
+```typescript
+enableSqlMemory(): void
+```
+
+Enables a mode where SQL queries are memorized instead of executed. Retrieve them with `getMemorySql()`.
+
+### `disableSqlMemory`
+
+```typescript
+disableSqlMemory(): void
+```
+
+Disables SQL memory mode. Previously memorized SQL is flushed.
+
+### `clearSqlMemory`
+
+```typescript
+clearSqlMemory(): void
+```
+
+Flushes all memorized SQL statements.
+
+### `getMemorySql`
+
+```typescript
+getMemorySql(): SqlInMemory
+```
+
+Returns a `SqlInMemory` object with arrays of `upQueries` and `downQueries`. Parameters in the SQL are already replaced.
+
+### `executeMemoryUpSql`
+
+```typescript
+executeMemoryUpSql(): Promise<void>
+```
+
+Executes memorized up SQL queries.
+
+### `executeMemoryDownSql`
+
+```typescript
+executeMemoryDownSql(): Promise<void>
+```
+
+Executes memorized down SQL queries.

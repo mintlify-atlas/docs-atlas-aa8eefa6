@@ -1,0 +1,460 @@
+---
+title: Repository API
+description: Complete API reference for all Repository methods, properties, and their signatures, including SaveOptions, RemoveOptions, and the TreeRepository and MongoRepository types.
+---
+
+A `Repository` is a typed version of `EntityManager` scoped to a single entity. Get one with `dataSource.getRepository(Entity)`.
+
+## Properties
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `manager` | `EntityManager` | The EntityManager used by this repository. |
+| `metadata` | `EntityMetadata` | Metadata for the managed entity. |
+| `queryRunner` | `QueryRunner \| undefined` | The query runner (set only in transactional repositories). |
+| `target` | `EntityTarget<Entity>` | The entity class managed by this repository. |
+
+## QueryBuilder
+
+### `createQueryBuilder`
+
+```typescript
+createQueryBuilder(alias?: string, queryRunner?: QueryRunner): SelectQueryBuilder<Entity>
+```
+
+```typescript
+const users = await repository
+    .createQueryBuilder("user")
+    .where("user.name = :name", { name: "John" })
+    .getMany()
+```
+
+## Entity instantiation
+
+### `create`
+
+```typescript
+create(plainObject?: DeepPartial<Entity>): Entity
+```
+
+```typescript
+const user = repository.create()
+const user = repository.create({ id: 1, firstName: "Timber", lastName: "Saw" })
+```
+
+### `merge`
+
+```typescript
+merge(mergeIntoEntity: Entity, ...entityLikes: DeepPartial<Entity>[]): Entity
+```
+
+```typescript
+const user = new User()
+repository.merge(user, { firstName: "Timber" }, { lastName: "Saw" })
+```
+
+### `preload`
+
+```typescript
+preload(entityLike: DeepPartial<Entity>): Promise<Entity | undefined>
+```
+
+Loads the matching database record and merges the given values into it. Returns `undefined` if no record is found:
+
+```typescript
+const user = await repository.preload({ id: 1, firstName: "Rizzrak" })
+```
+
+## Persistence methods
+
+### `save`
+
+```typescript
+save(entity: Entity | Entity[], options?: SaveOptions): Promise<Entity | Entity[]>
+```
+
+Inserts or updates an entity or array of entities:
+
+```typescript
+await repository.save(user)
+await repository.save([category1, category2, category3])
+```
+
+**SaveOptions:**
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `data` | `any` | — | Additional data passed to subscribers. |
+| `listeners` | `boolean` | `true` | Whether to call listeners and subscribers. |
+| `transaction` | `boolean` | `true` | Whether to wrap the operation in a transaction. |
+| `chunk` | `number` | — | Break the save into groups of N entities. |
+| `reload` | `boolean` | `true` | Whether to reload the entity after save. |
+
+### `insert`
+
+```typescript
+insert(entity: QueryDeepPartialEntity<Entity> | QueryDeepPartialEntity<Entity>[]): Promise<InsertResult>
+```
+
+```typescript
+await repository.insert({ firstName: "Timber", lastName: "Timber" })
+await repository.insert([
+    { firstName: "Foo", lastName: "Bar" },
+    { firstName: "Rizz", lastName: "Rak" },
+])
+```
+
+### `update`
+
+```typescript
+update(
+    criteria: string | string[] | number | number[] | Date | Date[] | ObjectID | ObjectID[] | FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[],
+    partialEntity: QueryDeepPartialEntity<Entity>,
+    options?: UpdateOptions
+): Promise<UpdateResult>
+```
+
+```typescript
+await repository.update({ age: 18 }, { category: "ADULT" })
+await repository.update(1, { firstName: "Rizzrak" })
+const result = await repository.update(1, { firstName: "Rizzrak" }, { returning: ["id", "firstName"] })
+```
+
+### `updateAll`
+
+```typescript
+updateAll(
+    partialEntity: QueryDeepPartialEntity<Entity>,
+    options?: UpdateOptions
+): Promise<UpdateResult>
+```
+
+```typescript
+await repository.updateAll({ category: "ADULT" })
+await repository.updateAll({ category: "ADULT" }, { returning: "*" })
+```
+
+### `upsert`
+
+```typescript
+upsert(
+    entityOrEntities: QueryDeepPartialEntity<Entity> | QueryDeepPartialEntity<Entity>[],
+    conflictPathsOrOptions: string[] | UpsertOptions<Entity>
+): Promise<InsertResult>
+```
+
+```typescript
+await repository.upsert(
+    [{ externalId: "abc123", firstName: "Rizzrak" }],
+    ["externalId"],
+)
+
+// Skip update if row values are unchanged (Postgres)
+await repository.upsert(
+    [{ externalId: "abc123", firstName: "Rizzrak" }],
+    { conflictPaths: ["externalId"], skipUpdateIfNoValuesChanged: true },
+)
+
+// With partial index (Postgres)
+await repository.upsert(
+    [{ externalId: "abc123", firstName: "Rizzrak", dateAdded: "2020-01-01" }],
+    {
+        conflictPaths: ["externalId"],
+        skipUpdateIfNoValuesChanged: true,
+        indexPredicate: "dateAdded > 2020-01-01",
+    },
+)
+```
+
+### `remove`
+
+```typescript
+remove(entity: Entity | Entity[], options?: RemoveOptions): Promise<Entity | Entity[]>
+```
+
+```typescript
+await repository.remove(user)
+await repository.remove([category1, category2, category3])
+```
+
+**RemoveOptions:**
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `data` | `any` | — | Additional data passed to subscribers. |
+| `listeners` | `boolean` | `true` | Whether to call listeners and subscribers. |
+| `transaction` | `boolean` | `true` | Whether to wrap the operation in a transaction. |
+| `chunk` | `number` | — | Break the remove into groups of N entities. |
+
+### `softRemove`
+
+```typescript
+softRemove(entity: Entity | Entity[], options?: SaveOptions): Promise<Entity | Entity[]>
+```
+
+```typescript
+const entities = await repository.find()
+const entitiesAfterSoftRemove = await repository.softRemove(entities)
+```
+
+### `recover`
+
+```typescript
+recover(entity: Entity | Entity[], options?: SaveOptions): Promise<Entity | Entity[]>
+```
+
+```typescript
+await repository.recover(entitiesAfterSoftRemove)
+```
+
+## Delete methods
+
+### `delete`
+
+```typescript
+delete(
+    criteria: string | string[] | number | number[] | Date | Date[] | ObjectID | ObjectID[] | FindOptionsWhere<Entity>
+): Promise<DeleteResult>
+```
+
+```typescript
+await repository.delete(1)
+await repository.delete([1, 2, 3])
+await repository.delete({ firstName: "Timber" })
+```
+
+### `deleteAll`
+
+```typescript
+deleteAll(): Promise<DeleteResult>
+```
+
+```typescript
+await repository.deleteAll()
+```
+
+### `softDelete`
+
+```typescript
+softDelete(
+    criteria: string | string[] | number | number[] | Date | Date[] | ObjectID | ObjectID[] | FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]
+): Promise<UpdateResult>
+```
+
+```typescript
+await repository.softDelete(1)
+await repository.softDelete([1, 2, 3])
+await repository.softDelete({ firstName: "Jake" })
+```
+
+### `restore`
+
+```typescript
+restore(
+    criteria: string | string[] | number | number[] | Date | Date[] | ObjectID | ObjectID[] | FindOptionsWhere<Entity>
+): Promise<UpdateResult>
+```
+
+```typescript
+await repository.restore(1)
+```
+
+### `clear`
+
+```typescript
+clear(options?: { cascade?: boolean }): Promise<void>
+```
+
+```typescript
+await repository.clear()
+await repository.clear({ cascade: true }) // PostgreSQL/CockroachDB/Oracle only
+```
+
+## Increment / Decrement
+
+### `increment`
+
+```typescript
+increment(
+    conditions: FindOptionsWhere<Entity>,
+    propertyPath: string,
+    value: number | string
+): Promise<UpdateResult>
+```
+
+```typescript
+await repository.increment({ firstName: "Timber" }, "age", 3)
+```
+
+### `decrement`
+
+```typescript
+decrement(
+    conditions: FindOptionsWhere<Entity>,
+    propertyPath: string,
+    value: number | string
+): Promise<UpdateResult>
+```
+
+```typescript
+await repository.decrement({ firstName: "Timber" }, "age", 3)
+```
+
+## Find methods
+
+### `find`
+
+```typescript
+find(options?: FindManyOptions<Entity>): Promise<Entity[]>
+```
+
+### `findBy`
+
+```typescript
+findBy(where: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<Entity[]>
+```
+
+### `findOne`
+
+```typescript
+findOne(options: FindOneOptions<Entity>): Promise<Entity | null>
+```
+
+### `findOneBy`
+
+```typescript
+findOneBy(where: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<Entity | null>
+```
+
+### `findOneOrFail`
+
+```typescript
+findOneOrFail(options: FindOneOptions<Entity>): Promise<Entity>
+```
+
+Throws `EntityNotFoundError` if no entity is found.
+
+### `findOneByOrFail`
+
+```typescript
+findOneByOrFail(where: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<Entity>
+```
+
+### `findAndCount`
+
+```typescript
+findAndCount(options?: FindManyOptions<Entity>): Promise<[Entity[], number]>
+```
+
+### `findAndCountBy`
+
+```typescript
+findAndCountBy(where: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<[Entity[], number]>
+```
+
+## Count methods
+
+### `count`
+
+```typescript
+count(options?: FindManyOptions<Entity>): Promise<number>
+```
+
+### `countBy`
+
+```typescript
+countBy(where: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<number>
+```
+
+## Existence check
+
+### `exists`
+
+```typescript
+exists(options?: FindManyOptions<Entity>): Promise<boolean>
+```
+
+### `existsBy`
+
+```typescript
+existsBy(where: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<boolean>
+```
+
+## Aggregate methods
+
+### `sum`
+
+```typescript
+sum(columnName: PickKeysByType<Entity, number>, where?: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<number | null>
+```
+
+```typescript
+const sum = await repository.sum("age", { firstName: "Timber" })
+```
+
+### `average`
+
+```typescript
+average(columnName: PickKeysByType<Entity, number>, where?: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<number | null>
+```
+
+```typescript
+const average = await repository.average("age", { firstName: "Timber" })
+```
+
+### `minimum`
+
+```typescript
+minimum(columnName: PickKeysByType<Entity, number>, where?: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<number | null>
+```
+
+```typescript
+const minimum = await repository.minimum("age", { firstName: "Timber" })
+```
+
+### `maximum`
+
+```typescript
+maximum(columnName: PickKeysByType<Entity, number>, where?: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<number | null>
+```
+
+```typescript
+const maximum = await repository.maximum("age", { firstName: "Timber" })
+```
+
+## Raw query
+
+### `query`
+
+```typescript
+query(query: string, parameters?: any[]): Promise<any>
+```
+
+```typescript
+const rawData = await repository.query(`SELECT * FROM USERS`)
+```
+
+## Utility methods
+
+### `hasId`
+
+```typescript
+hasId(entity: Entity): boolean
+```
+
+### `getId`
+
+```typescript
+getId(entity: Entity): any
+```
+
+## Other repository types
+
+<CardGroup cols={2}>
+  <Card title="TreeRepository API" icon="sitemap" href="/entity/tree-entities">
+    For entities decorated with `@Tree`. Provides `findTrees`, `findRoots`, `findDescendants`, `findAncestors`, and more.
+  </Card>
+  <Card title="MongoRepository API" icon="leaf" href="/drivers/mongodb">
+    MongoDB-specific repository with `find`, `aggregate`, `createCursor`, and other MongoDB operations.
+  </Card>
+</CardGroup>

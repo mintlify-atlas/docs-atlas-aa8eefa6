@@ -1,0 +1,108 @@
+---
+title: Creating Migrations
+description: Use the typeorm migration:create command to scaffold a new migration file, then fill in the up and down methods using QueryRunner.
+---
+
+You can create a new empty migration file using the CLI:
+
+```bash
+npx typeorm migration:create <path/to/migrations>/<migration-name>
+```
+
+For example:
+
+```bash
+npx typeorm migration:create src/db/migrations/post-refactoring
+```
+
+This generates a new file in `src/db/migrations` named `{TIMESTAMP}-post-refactoring.ts`, where `{TIMESTAMP}` is the current Unix timestamp in milliseconds. The timestamp ensures migrations are ordered and applied in the correct sequence.
+
+## Migration file structure
+
+The generated file looks like this:
+
+```typescript
+import { MigrationInterface, QueryRunner } from "typeorm"
+
+export class PostRefactoringTIMESTAMP implements MigrationInterface {
+    async up(queryRunner: QueryRunner): Promise<void> {}
+
+    async down(queryRunner: QueryRunner): Promise<void> {}
+}
+```
+
+You must implement both methods:
+
+- **`up`** — contains the SQL or schema operations to apply the migration
+- **`down`** — reverts everything that `up` did, used by `migration:revert`
+
+## The `MigrationInterface`
+
+Every migration class implements `MigrationInterface`:
+
+```typescript
+export interface MigrationInterface {
+    // Optional migration name, defaults to class name
+    name?: string
+
+    // Optional per-migration transaction override
+    // Only works when migrationsTransactionMode is "each" or "none"
+    transaction?: boolean
+
+    up(queryRunner: QueryRunner): Promise<any>
+    down(queryRunner: QueryRunner): Promise<any>
+}
+```
+
+## Writing migration logic
+
+Inside `up` and `down`, you have access to a `QueryRunner` object. The simplest approach is to execute raw SQL:
+
+```typescript
+import { MigrationInterface, QueryRunner } from "typeorm"
+
+export class PostRefactoringTIMESTAMP implements MigrationInterface {
+    async up(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `ALTER TABLE "post" RENAME COLUMN "title" TO "name"`,
+        )
+    }
+
+    async down(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `ALTER TABLE "post" RENAME COLUMN "name" TO "title"`,
+        )
+    }
+}
+```
+
+For schema operations, you can also use the QueryRunner's typed API instead of raw SQL. See the [QueryRunner API](/migrations/api) page for the full list of available methods such as `createTable`, `addColumn`, `createIndex`, `createForeignKey`, and many more.
+
+## Available `QueryRunner` schema methods
+
+Here is a summary of the schema-building methods available on `QueryRunner`:
+
+<CardGroup cols={2}>
+  <Card title="Tables" icon="table">
+    `createTable`, `dropTable`, `renameTable`
+  </Card>
+  <Card title="Columns" icon="table-columns">
+    `addColumn`, `addColumns`, `renameColumn`, `changeColumn`, `dropColumn`, `dropColumns`
+  </Card>
+  <Card title="Indices" icon="bolt">
+    `createIndex`, `createIndices`, `dropIndex`, `dropIndices`
+  </Card>
+  <Card title="Foreign Keys" icon="link">
+    `createForeignKey`, `createForeignKeys`, `dropForeignKey`, `dropForeignKeys`
+  </Card>
+  <Card title="Constraints" icon="lock">
+    `createUniqueConstraint`, `createCheckConstraint`, `createExclusionConstraint` and their `drop` counterparts
+  </Card>
+  <Card title="Schemas & Databases" icon="database">
+    `createDatabase`, `dropDatabase`, `createSchema`, `dropSchema`
+  </Card>
+</CardGroup>
+
+<Note>
+  The `down` method should be the exact inverse of `up`. If `up` renames a column, `down` should rename it back. This symmetry is what makes `migration:revert` reliable.
+</Note>

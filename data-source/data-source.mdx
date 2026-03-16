@@ -1,0 +1,129 @@
+---
+title: "DataSource"
+description: "Understand what a DataSource is, how to create one, and how to initialize and close connections"
+---
+
+## What is a DataSource?
+
+A `DataSource` holds your database connection settings and establishes the initial connection or connection pool when you call `initialize()`. Without an initialized `DataSource`, TypeORM cannot interact with your database.
+
+- Call `initialize()` once during application bootstrap to open the connection pool.
+- Call `destroy()` to close all connections in the pool, typically when your application is shutting down.
+
+<Note>
+  In practice, a long-running server never needs to call `destroy()`. You call it only when you need to cleanly shut down, such as in tests or CLI scripts.
+</Note>
+
+## Creating a DataSource
+
+Instantiate `DataSource` with a configuration object and assign it to a module-level variable that you export across your application:
+
+```typescript src/data-source.ts
+import { DataSource } from "typeorm"
+
+export const AppDataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+})
+```
+
+`DataSource` accepts a `DataSourceOptions` object. The options available depend on the `type` you specify. See [Data Source Options](./data-source-options) for the full reference.
+
+## Initializing a DataSource
+
+Call `initialize()` once during your application bootstrap. It connects to the database and sets up the connection pool:
+
+```typescript src/index.ts
+import { AppDataSource } from "./data-source"
+
+try {
+    await AppDataSource.initialize()
+    console.log("Data Source has been initialized!")
+} catch (error) {
+    console.error("Error during Data Source initialization", error)
+}
+```
+
+If `synchronize: true` is set in your options, TypeORM also syncs your entity schemas to the database at this point. If `migrationsRun: true` is set, pending migrations run automatically.
+
+<Warning>
+  `synchronize: true` drops and recreates columns as needed. **Do not use it in production.** Use [migrations](/migrations/why-migrations) instead.
+</Warning>
+
+## Disconnecting
+
+Close all database connections by calling `destroy()`:
+
+```typescript
+await AppDataSource.destroy()
+```
+
+After calling `destroy()`, you cannot perform database operations until you call `initialize()` again.
+
+## Checking Connection Status
+
+Use the `isInitialized` property to check whether the DataSource is currently connected:
+
+```typescript
+if (AppDataSource.isInitialized) {
+    console.log("DataSource is connected")
+} else {
+    console.log("DataSource is not connected")
+}
+```
+
+## Using a DataSource
+
+Once initialized, use the `DataSource` instance anywhere in your application via `.manager` for `EntityManager` access, or `.getRepository()` for entity-specific repository access:
+
+```typescript
+import { AppDataSource } from "./data-source"
+import { User } from "./entity/User"
+
+// Using EntityManager
+export class UserController {
+    getAll() {
+        return AppDataSource.manager.find(User)
+    }
+}
+
+// Using a Repository
+export async function getUserById(id: number) {
+    const userRepository = AppDataSource.getRepository(User)
+    return userRepository.findOneBy({ id })
+}
+```
+
+## Multiple DataSources
+
+You can create as many `DataSource` instances as you need — for example, one per database:
+
+```typescript
+import { DataSource } from "typeorm"
+
+const MysqlDataSource = new DataSource({
+    type: "mysql",
+    host: "localhost",
+    port: 3306,
+    username: "test",
+    password: "test",
+    database: "test",
+    entities: [__dirname + "/entities/**/*{.js,.ts}"],
+})
+
+const PostgresDataSource = new DataSource({
+    type: "postgres",
+    host: "localhost",
+    port: 5432,
+    username: "test",
+    password: "test",
+    database: "test",
+    entities: [__dirname + "/entities/**/*{.js,.ts}"],
+})
+```
+
+See [Multiple Data Sources](./multiple-data-sources) for advanced multi-database and replication patterns.

@@ -1,0 +1,79 @@
+---
+title: Oracle
+description: Install and configure the Oracle database driver for TypeORM using node-oracledb, including thin/thick mode and supported column types.
+---
+
+## Installation
+
+<CodeGroup>
+```bash npm
+npm install oracledb
+```
+```bash yarn
+yarn add oracledb
+```
+```bash pnpm
+pnpm add oracledb
+```
+</CodeGroup>
+
+By default, [oracledb](https://github.com/oracle/node-oracledb) uses "thin mode" to connect to Oracle Database. Thin mode does not require Oracle Client libraries to be installed.
+
+To enable "thick mode" (which supports additional Oracle features), follow the installation instructions from the [oracledb user guide](https://node-oracledb.readthedocs.io/en/latest/user_guide/installation.html).
+
+## Basic configuration
+
+```typescript
+import { DataSource } from "typeorm"
+
+export default new DataSource({
+    type: "oracle",
+    host: "localhost",
+    port: 1521,
+    username: "user",
+    password: "password",
+    database: "mydb",
+    sid: "sales",
+})
+```
+
+Or connect using a service name instead of a SID:
+
+```typescript
+export default new DataSource({
+    type: "oracle",
+    host: "localhost",
+    port: 1521,
+    username: "user",
+    password: "password",
+    serviceName: "sales.us.example.com",
+})
+```
+
+## Data source options
+
+In addition to the common DataSource options, Oracle supports:
+
+| Option | Description |
+|--------|-------------|
+| `sid` | The System Identifier (SID) for a specific database instance. For example, `"sales"`. |
+| `serviceName` | The service name identifying a database service. For example, `"sales.us.example.com"`. |
+
+<Note>
+  Use either `sid` or `serviceName` to identify your Oracle database, not both. The `serviceName` approach is generally preferred for modern Oracle deployments.
+</Note>
+
+## Thin vs. thick mode
+
+<CardGroup cols={2}>
+  <Card title="Thin mode (default)" icon="feather">
+    No Oracle Client libraries required. Suitable for most use cases. Enabled by default when you install `oracledb`.
+  </Card>
+  <Card title="Thick mode" icon="database">
+    Requires Oracle Client libraries installed on your machine. Enables additional Oracle-specific features. Follow the [oracledb installation guide](https://node-oracledb.readthedocs.io/en/latest/user_guide/installation.html) to set up.
+  </Card>
+</CardGroup>
+
+## Column types
+
+`char`, `nchar`, `nvarchar2`, `varchar2`, `long`, `raw`, `long raw`, `number`, `numeric`, `float`, `dec`, `decimal`, `integer`, `int`, `smallint`, `real`, `double precision`, `date`, `timestamp`, `timestamp with time zone`, `timestamp with local time zone`, `interval year to month`, `interval day to second`, `bfile`, `blob`, `clob`, `nclob`, `rowid`, `urowid`

@@ -1,0 +1,124 @@
+---
+title: Generating Migrations
+description: Use typeorm migration:generate to automatically produce migration files by comparing your entity definitions to the current database schema.
+---
+
+TypeORM can automatically generate migration files by comparing your entity definitions to the current state of your database schema. This saves you from writing SQL by hand for common schema changes.
+
+<Note>
+  If no changes are detected between your entities and the database, the command exits with code `1` and produces no file.
+</Note>
+
+## Basic usage
+
+```bash
+typeorm migration:generate -d <path/to/datasource> <migration-name>
+```
+
+The `-d` argument must point to the file where your `DataSource` instance is defined.
+
+You can also specify the name with `--name`:
+
+```bash
+typeorm migration:generate -- -d <path/to/datasource> --name=<migration-name>
+```
+
+Or provide a full path for the output file:
+
+```bash
+typeorm migration:generate -d <path/to/datasource> <path/to/migrations>/<migration-name>
+```
+
+## Example
+
+Suppose you have a `Post` entity and you renamed the `title` column to `name` in your entity class. Running:
+
+```bash
+typeorm migration:generate -d src/data-source.ts post-refactoring
+```
+
+Produces a file called `{TIMESTAMP}-post-refactoring.ts`:
+
+```typescript
+import { MigrationInterface, QueryRunner } from "typeorm"
+
+export class PostRefactoringTIMESTAMP implements MigrationInterface {
+    async up(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `ALTER TABLE "post" ALTER COLUMN "title" RENAME TO "name"`,
+        )
+    }
+
+    async down(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `ALTER TABLE "post" ALTER COLUMN "name" RENAME TO "title"`,
+        )
+    }
+}
+```
+
+## JavaScript output
+
+If your project does not use TypeScript, use the `-o` flag (alias `--outputJs`) to generate a CommonJS JavaScript file:
+
+```bash
+typeorm migration:generate -d src/data-source.js -o post-refactoring
+```
+
+The output file uses JSDoc types:
+
+```javascript
+/**
+ * @typedef {import('typeorm').MigrationInterface} MigrationInterface
+ * @typedef {import('typeorm').QueryRunner} QueryRunner
+ */
+
+/**
+ * @class
+ * @implements {MigrationInterface}
+ */
+module.exports = class PostRefactoringTIMESTAMP {
+    /**
+     * @param {QueryRunner} queryRunner
+     */
+    async up(queryRunner) {
+        await queryRunner.query(
+            `ALTER TABLE "post" ALTER COLUMN "title" RENAME TO "name"`,
+        )
+    }
+
+    /**
+     * @param {QueryRunner} queryRunner
+     */
+    async down(queryRunner) {
+        await queryRunner.query(
+            `ALTER TABLE "post" ALTER COLUMN "name" RENAME TO "title"`,
+        )
+    }
+}
+```
+
+For ESM projects, add the `--esm` flag alongside `-o`:
+
+```bash
+typeorm migration:generate -d src/data-source.js -o --esm post-refactoring
+```
+
+This produces an ESM file using `export class` syntax instead of `module.exports`.
+
+## Available flags
+
+| Flag | Alias | Description |
+|------|-------|-------------|
+| `--outputJs` | `-o` | Output JavaScript instead of TypeScript |
+| `--esm` | | Output ESM JavaScript (use with `-o`) |
+| `--pretty` | `-p` | Apply multi-line formatting to generated SQL queries |
+| `--timestamp` | `-t` | Use a specific timestamp instead of `Date.now()` |
+
+## When to generate
+
+Generate a new migration after **each** change you make to your entity definitions. Batching many entity changes into a single migration makes it harder to understand what each migration does and harder to revert specific changes.
+
+<Warning>
+  Always review the generated migration before running it. The generator compares entity metadata to the database schema and may not always produce the exact SQL you intend, especially for complex renames or data migrations.
+</Warning>

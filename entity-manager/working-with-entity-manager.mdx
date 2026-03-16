@@ -1,0 +1,454 @@
+---
+title: Working with EntityManager
+description: Use EntityManager to manage any entity — insert, update, delete, and query records without being tied to a specific entity type.
+---
+
+`EntityManager` lets you manage any entity from a single place. It is essentially a collection of all entity repositories combined, giving you access to every operation across all your entities through one unified API.
+
+You access the entity manager through your `DataSource`:
+
+```typescript
+import { DataSource } from "typeorm"
+import { User } from "./entity/User"
+
+const myDataSource = new DataSource(/*...*/)
+const user = await myDataSource.manager.findOneBy(User, {
+    id: 1,
+})
+user.name = "Umed"
+await myDataSource.manager.save(user)
+```
+
+## Creating and instantiating entities
+
+### `create`
+
+Creates a new entity instance. Optionally accepts an object literal with property values:
+
+```typescript
+const user = manager.create(User) // same as new User()
+const user = manager.create(User, {
+    id: 1,
+    firstName: "Timber",
+    lastName: "Saw",
+})
+```
+
+### `merge`
+
+Merges multiple plain objects into a single entity instance:
+
+```typescript
+const user = new User()
+manager.merge(User, user, { firstName: "Timber" }, { lastName: "Saw" })
+// same as user.firstName = "Timber"; user.lastName = "Saw";
+```
+
+### `preload`
+
+Creates a new entity from a plain object. If the entity already exists in the database, it loads the full record and replaces values with those from the given object:
+
+```typescript
+const partialUser = {
+    id: 1,
+    firstName: "Rizzrak",
+    profile: { id: 1 },
+}
+const user = await manager.preload(User, partialUser)
+// { id: 1, firstName: "Rizzrak", lastName: "Saw", profile: { id: 1, ... } }
+```
+
+## Saving and removing entities
+
+### `save`
+
+Saves a given entity or array of entities. Inserts if the entity is new; updates if it already exists. Skips undefined properties (to set `NULL`, explicitly assign `null`):
+
+```typescript
+await manager.save(user)
+await manager.save([category1, category2, category3])
+```
+
+### `remove`
+
+Removes a given entity or array of entities in a single transaction:
+
+```typescript
+await manager.remove(user)
+await manager.remove([category1, category2, category3])
+```
+
+### `softRemove` and `recover`
+
+Soft-removes entities (sets the `@DeleteDateColumn`) and recovers them:
+
+```typescript
+const entities = await manager.find(User)
+const softRemoved = await manager.softRemove(entities)
+await manager.recover(softRemoved)
+```
+
+## Inserting records
+
+### `insert`
+
+Inserts a new entity or array of entities directly (does not check for existing records):
+
+```typescript
+await manager.insert(User, {
+    firstName: "Timber",
+    lastName: "Timber",
+})
+
+await manager.insert(User, [
+    { firstName: "Foo", lastName: "Bar" },
+    { firstName: "Rizz", lastName: "Rak" },
+])
+```
+
+## Updating records
+
+### `update`
+
+Updates entities matching the given conditions. You can pass an id, a condition object, or an array of condition objects:
+
+```typescript
+await manager.update(User, { age: 18 }, { category: "ADULT" })
+// UPDATE user SET category = ADULT WHERE age = 18
+
+await manager.update(User, 1, { firstName: "Rizzrak" })
+// UPDATE user SET firstName = Rizzrak WHERE id = 1
+```
+
+Pass an array of condition objects to perform multiple updates in one call (conditions are OR'd together):
+
+```typescript
+await manager.update(User, [{ status: "expired" }, { flagged: true }], {
+    active: false,
+})
+// UPDATE user SET active = false WHERE status = 'expired' OR flagged = true
+```
+
+### `updateAll`
+
+Updates all entities of a type without a WHERE clause:
+
+```typescript
+await manager.updateAll(User, { category: "ADULT" })
+// UPDATE user SET category = ADULT
+```
+
+<Warning>
+  `updateAll` does not include a WHERE clause. Use it only when you intentionally want to update every row in the table.
+</Warning>
+
+### `upsert`
+
+Inserts new entities or updates them if they already exist (conflict resolution). Supported on AuroraDataApi, CockroachDB, MySQL, Postgres, and SQLite:
+
+```typescript
+await manager.upsert(
+    User,
+    [
+        { externalId: "abc123", firstName: "Rizzrak" },
+        { externalId: "bca321", firstName: "Karzzir" },
+    ],
+    ["externalId"],
+)
+/**
+ * INSERT INTO user VALUES ...
+ * ON CONFLICT (externalId) DO UPDATE firstName = EXCLUDED.firstName
+ **/
+```
+
+### `increment` and `decrement`
+
+Atomically increment or decrement a numeric column:
+
+```typescript
+await manager.increment(User, { firstName: "Timber" }, "age", 3)
+await manager.decrement(User, { firstName: "Timber" }, "age", 3)
+```
+
+## Deleting records
+
+### `delete`
+
+Deletes entities by id, array of ids, or condition object:
+
+```typescript
+await manager.delete(User, 1)
+await manager.delete(User, [1, 2, 3])
+await manager.delete(User, { firstName: "Timber" })
+```
+
+Pass an array of condition objects to match multiple distinct sets of rows:
+
+```typescript
+// Primitive array — WHERE id IN (1, 2, 3)
+await manager.delete(User, [1, 2, 3])
+
+// Object array — each element is a separate condition (OR'd)
+await manager.delete(User, [{ id: 1 }, { email: "old@example.com" }])
+// DELETE FROM user WHERE id = 1 OR email = 'old@example.com'
+```
+
+<Note>
+  Passing an empty object `{}` or `[{}]` throws a `TypeORMError` to prevent accidental full-table deletes.
+</Note>
+
+### `deleteAll`
+
+Deletes all entities of a type without a WHERE clause:
+
+```typescript
+await manager.deleteAll(User)
+// DELETE FROM user
+```
+
+### `softDelete` and `restore`
+
+Soft-deletes by setting the `@DeleteDateColumn` and restores rows by id or condition:
+
+```typescript
+await manager.softDelete(User, 1)
+await manager.restore(User, 1)
+```
+
+### `clear`
+
+Truncates the given table. Supports `cascade` on PostgreSQL, CockroachDB, and Oracle:
+
+```typescript
+await manager.clear(User)
+
+// With cascade (PostgreSQL/CockroachDB/Oracle only)
+await manager.clear(User, { cascade: true })
+```
+
+## Querying records
+
+### `find`
+
+Finds entities matching `FindOptions`:
+
+```typescript
+const timbers = await manager.find(User, {
+    where: { firstName: "Timber" },
+})
+```
+
+### `findBy`
+
+Finds entities matching `FindOptionsWhere` directly:
+
+```typescript
+const timbers = await manager.findBy(User, { firstName: "Timber" })
+```
+
+### `findOne`
+
+Finds the first entity matching `FindOptions`:
+
+```typescript
+const timber = await manager.findOne(User, {
+    where: { firstName: "Timber" },
+})
+```
+
+### `findOneBy`
+
+Finds the first entity matching `FindOptionsWhere`:
+
+```typescript
+const timber = await manager.findOneBy(User, { firstName: "Timber" })
+```
+
+### `findOneOrFail` and `findOneByOrFail`
+
+Like `findOne` / `findOneBy` but reject the promise (throw `EntityNotFoundError`) if no match is found:
+
+```typescript
+const timber = await manager.findOneOrFail(User, {
+    where: { firstName: "Timber" },
+})
+
+const timber = await manager.findOneByOrFail(User, { firstName: "Timber" })
+```
+
+### `findAndCount` and `findAndCountBy`
+
+Finds entities and counts all matching rows, ignoring pagination settings:
+
+```typescript
+const [timbers, timbersCount] = await manager.findAndCount(User, {
+    where: { firstName: "Timber" },
+})
+
+const [timbers, timbersCount] = await manager.findAndCountBy(User, {
+    firstName: "Timber",
+})
+```
+
+### `count` and `countBy`
+
+Counts entities matching the given options:
+
+```typescript
+const count = await manager.count(User, {
+    where: { firstName: "Timber" },
+})
+
+const count = await manager.countBy(User, { firstName: "Timber" })
+```
+
+### `exists` and `existsBy`
+
+Checks whether any entity matches the given options:
+
+```typescript
+const exists = await manager.exists(User, {
+    where: { firstName: "Timber" },
+})
+
+const exists = await manager.existsBy(User, { firstName: "Timber" })
+```
+
+## Executing raw queries
+
+### `query`
+
+Executes a raw SQL query. Use parameterized queries to avoid SQL injection — the syntax differs by driver:
+
+<CodeGroup>
+
+```typescript MySQL / SQLite
+const rawData = await manager.query(
+    "SELECT * FROM USERS WHERE name = ? and age = ?",
+    ["John", 24],
+)
+```
+
+```typescript PostgreSQL / CockroachDB
+const rawData = await manager.query(
+    "SELECT * FROM USERS WHERE name = $1 and age = $2",
+    ["John", 24],
+)
+```
+
+```typescript Oracle
+const rawData = await manager.query(
+    "SELECT * FROM USERS WHERE name = :1 and age = :2",
+    ["John", 24],
+)
+```
+
+```typescript SQL Server
+const rawData = await manager.query(
+    "SELECT * FROM USERS WHERE name = @0 and age = @1",
+    ["John", 24],
+)
+```
+
+</CodeGroup>
+
+### `sql` tag
+
+Executes a raw SQL query using template literals:
+
+```typescript
+const rawData =
+    await manager.sql`SELECT * FROM USERS WHERE name = ${"John"} and age = ${24}`
+```
+
+## Using QueryBuilder
+
+### `createQueryBuilder`
+
+Creates a `QueryBuilder` for building complex SQL queries:
+
+```typescript
+const users = await manager
+    .createQueryBuilder()
+    .select()
+    .from(User, "user")
+    .where("user.name = :name", { name: "John" })
+    .getMany()
+```
+
+## Transactions
+
+### `transaction`
+
+Wraps multiple operations in a single database transaction. You must use the provided `manager` instance inside the callback:
+
+```typescript
+await manager.transaction(async (manager) => {
+    // NOTE: use the manager instance provided here,
+    // not the outer manager
+    await manager.save(user)
+    await manager.save(profile)
+})
+```
+
+## Getting repositories
+
+### `getRepository`
+
+Returns a `Repository` scoped to a specific entity:
+
+```typescript
+const userRepository = manager.getRepository(User)
+```
+
+### `getTreeRepository`
+
+Returns a `TreeRepository` for tree-structured entities:
+
+```typescript
+const categoryRepository = manager.getTreeRepository(Category)
+```
+
+### `getMongoRepository`
+
+Returns a `MongoRepository` for MongoDB entities:
+
+```typescript
+const userRepository = manager.getMongoRepository(User)
+```
+
+### `withRepository`
+
+Returns a custom repository instance bound to the current transaction's connection:
+
+```typescript
+const myUserRepository = manager.withRepository(UserRepository)
+```
+
+## Utility methods
+
+### `hasId`
+
+Checks whether the primary column property is defined on the given entity:
+
+```typescript
+if (manager.hasId(user)) {
+    // do something
+}
+```
+
+### `getId`
+
+Returns the primary column value(s) of the given entity:
+
+```typescript
+const userId = manager.getId(user) // userId === 1
+```
+
+### `release`
+
+Releases the query runner used by this `EntityManager`. Use this only when the query runner was created and managed manually:
+
+```typescript
+await manager.release()
+```

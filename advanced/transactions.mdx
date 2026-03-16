@@ -1,0 +1,147 @@
+---
+title: Transactions
+description: Learn how to use database transactions in TypeORM using the DataSource callback pattern, QueryRunner manual control, and isolation levels.
+---
+
+Transactions ensure that a group of database operations either all succeed or all fail together. TypeORM gives you two main ways to work with transactions: a simple callback-based API and a lower-level `QueryRunner` API for full manual control.
+
+## DataSource callback pattern
+
+The easiest way to run a transaction is to pass a callback to `DataSource.transaction()` or `EntityManager.transaction()`. TypeORM automatically starts the transaction, commits on success, and rolls back on any thrown error.
+
+<CodeGroup>
+
+```typescript DataSource.transaction()
+await myDataSource.transaction(async (transactionalEntityManager) => {
+    await transactionalEntityManager.save(users)
+    await transactionalEntityManager.save(photos)
+})
+```
+
+```typescript EntityManager.transaction()
+await myDataSource.manager.transaction(async (transactionalEntityManager) => {
+    await transactionalEntityManager.save(users)
+    await transactionalEntityManager.save(photos)
+})
+```
+
+</CodeGroup>
+
+<Warning>
+  Always use the **transactional entity manager** passed to the callback — never the global entity manager. All operations inside the callback **must** go through `transactionalEntityManager`.
+</Warning>
+
+## Specifying isolation levels
+
+Pass an isolation level as the first argument to enforce a specific transaction isolation mode:
+
+```typescript
+await myDataSource.manager.transaction(
+    "SERIALIZABLE",
+    async (transactionalEntityManager) => {
+        // all operations run at SERIALIZABLE isolation
+    },
+)
+```
+
+Isolation level support varies across databases:
+
+<AccordionGroup>
+  <Accordion title="MySQL, PostgreSQL, SQL Server">
+    Support all four standard isolation levels:
+    - `READ UNCOMMITTED`
+    - `READ COMMITTED`
+    - `REPEATABLE READ`
+    - `SERIALIZABLE`
+  </Accordion>
+  <Accordion title="SQLite">
+    Defaults to `SERIALIZABLE`. When _shared cache mode_ is enabled, `READ UNCOMMITTED` is also supported.
+  </Accordion>
+  <Accordion title="Oracle">
+    Only supports `READ COMMITTED` and `SERIALIZABLE`.
+  </Accordion>
+</AccordionGroup>
+
+## Manual transactions with QueryRunner
+
+When you need fine-grained control over a transaction — for example, to conditionally commit or to run non-transactional queries on the same connection — use `QueryRunner` directly.
+
+<Steps>
+  <Step title="Create and connect a query runner">
+    ```typescript
+    const queryRunner = dataSource.createQueryRunner()
+    await queryRunner.connect()
+    ```
+  </Step>
+  <Step title="Start the transaction">
+    ```typescript
+    await queryRunner.startTransaction()
+    ```
+  </Step>
+  <Step title="Execute operations">
+    Use `queryRunner.manager` for all entity operations inside the transaction:
+
+    ```typescript
+    await queryRunner.manager.save(user1)
+    await queryRunner.manager.save(user2)
+    await queryRunner.manager.save(photos)
+    ```
+
+    You can also run raw queries:
+
+    ```typescript
+    await queryRunner.query("SELECT * FROM users")
+    ```
+  </Step>
+  <Step title="Commit or roll back">
+    ```typescript
+    try {
+        await queryRunner.commitTransaction()
+    } catch (err) {
+        await queryRunner.rollbackTransaction()
+    }
+    ```
+  </Step>
+  <Step title="Release the query runner">
+    Always release the query runner in a `finally` block to return the connection to the pool:
+
+    ```typescript
+    await queryRunner.release()
+    ```
+  </Step>
+</Steps>
+
+### Complete QueryRunner example
+
+```typescript
+const queryRunner = dataSource.createQueryRunner()
+
+await queryRunner.connect()
+await queryRunner.startTransaction()
+
+try {
+    await queryRunner.manager.save(user1)
+    await queryRunner.manager.save(user2)
+    await queryRunner.manager.save(photos)
+
+    await queryRunner.commitTransaction()
+} catch (err) {
+    // roll back all changes if any operation fails
+    await queryRunner.rollbackTransaction()
+} finally {
+    // always release — even if commit/rollback throws
+    await queryRunner.release()
+}
+```
+
+### QueryRunner transaction methods
+
+| Method | Description |
+|---|---|
+| `startTransaction()` | Begins a new transaction on this query runner |
+| `commitTransaction()` | Commits all changes made during the transaction |
+| `rollbackTransaction()` | Reverts all changes made during the transaction |
+
+<Tip>
+  A `QueryRunner` holds a single dedicated database connection. If you need savepoints or nested transactions, use the `QueryRunner` API and call `SAVEPOINT` via `queryRunner.query()` directly, as TypeORM does not yet provide a dedicated savepoint API.
+</Tip>

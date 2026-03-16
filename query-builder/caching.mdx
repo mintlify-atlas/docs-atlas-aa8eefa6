@@ -1,0 +1,245 @@
+---
+title: Caching
+description: Cache query results in QueryBuilder and Repository find* methods to reduce database load, using a database table, Redis, or a custom cache provider.
+---
+
+TypeORM can cache the results of `QueryBuilder` and `Repository` queries to reduce database load for frequently repeated queries.
+
+## Enabling caching
+
+Caching must be explicitly enabled in your `DataSource` options:
+
+```typescript
+{
+    type: "mysql",
+    host: "localhost",
+    username: "test",
+    // ...
+    cache: true
+}
+```
+
+<Note>
+  When you enable caching for the first time, synchronize your database schema. TypeORM creates a `query-result-cache` table to store cached results.
+</Note>
+
+## Using cache in QueryBuilder
+
+Pass `.cache(true)` to enable caching with the default 1-second lifetime:
+
+```typescript
+const users = await dataSource
+    .createQueryBuilder(User, "user")
+    .where("user.isAdmin = :isAdmin", { isAdmin: true })
+    .cache(true)
+    .getMany()
+```
+
+Pass a duration in milliseconds to override the default:
+
+```typescript
+const users = await dataSource
+    .createQueryBuilder(User, "user")
+    .where("user.isAdmin = :isAdmin", { isAdmin: true })
+    .cache(60000) // 1 minute
+    .getMany()
+```
+
+Pass a cache id and duration for named cache entries:
+
+```typescript
+const users = await dataSource
+    .createQueryBuilder(User, "user")
+    .where("user.isAdmin = :isAdmin", { isAdmin: true })
+    .cache("users_admins", 25000)
+    .getMany()
+```
+
+## Using cache in Repository
+
+```typescript
+// Default duration
+const users = await dataSource.getRepository(User).find({
+    where: { isAdmin: true },
+    cache: true,
+})
+
+// Custom duration
+const users = await dataSource.getRepository(User).find({
+    where: { isAdmin: true },
+    cache: 60000,
+})
+
+// Named cache with duration
+const users = await dataSource.getRepository(User).find({
+    where: { isAdmin: true },
+    cache: {
+        id: "users_admins",
+        milliseconds: 25000,
+    },
+})
+```
+
+## Invalidating cache
+
+Clear specific cache entries by id:
+
+```typescript
+await dataSource.queryResultCache.remove(["users_admins"])
+```
+
+Clear all cached results using the TypeORM CLI:
+
+```bash
+typeorm cache:clear
+```
+
+## Configuring cache duration globally
+
+Set a default duration in data source options:
+
+```typescript
+{
+    type: "mysql",
+    // ...
+    cache: {
+        duration: 30000 // 30 seconds
+    }
+}
+```
+
+## Cache providers
+
+### Database table (default)
+
+By default, TypeORM stores cached results in a `query-result-cache` table. You can customize the table name:
+
+```typescript
+{
+    type: "mysql",
+    // ...
+    cache: {
+        type: "database",
+        tableName: "configurable-table-query-result-cache"
+    }
+}
+```
+
+### Redis
+
+Store cached results in Redis using `node-redis`:
+
+```typescript
+{
+    type: "mysql",
+    // ...
+    cache: {
+        type: "redis",
+        options: {
+            socket: {
+                host: "localhost",
+                port: 6379
+            }
+        }
+    }
+}
+```
+
+### IORedis
+
+Use `ioredis` by setting `type` to `"ioredis"`:
+
+```typescript
+{
+    type: "mysql",
+    // ...
+    cache: {
+        type: "ioredis",
+        options: {
+            host: "localhost",
+            port: 6379
+        }
+    }
+}
+```
+
+### IORedis cluster
+
+Connect to a Redis cluster:
+
+```typescript
+{
+    cache: {
+        type: "ioredis/cluster",
+        options: {
+            startupNodes: [
+                { host: "localhost", port: 7000 },
+                { host: "localhost", port: 7001 },
+                { host: "localhost", port: 7002 },
+            ],
+            options: {
+                scaleReads: "all",
+                clusterRetryStrategy: function (times) { return null },
+                redisOptions: {
+                    maxRetriesPerRequest: 1
+                }
+            }
+        }
+    }
+}
+```
+
+You can also pass the startup nodes array directly as the first argument:
+
+```typescript
+{
+    cache: {
+        type: "ioredis/cluster",
+        options: [
+            { host: "localhost", port: 7000 },
+            { host: "localhost", port: 7001 },
+            { host: "localhost", port: 7002 },
+        ]
+    }
+}
+```
+
+### Custom cache provider
+
+Implement the `QueryResultCache` interface to supply your own caching backend:
+
+```typescript
+class CustomQueryResultCache implements QueryResultCache {
+    constructor(private dataSource: DataSource) {}
+    // implement interface methods...
+}
+```
+
+```typescript
+{
+    cache: {
+        provider(dataSource) {
+            return new CustomQueryResultCache(dataSource)
+        }
+    }
+}
+```
+
+## Ignoring cache errors
+
+If you want queries to fall through to the database on cache errors rather than failing:
+
+```typescript
+{
+    cache: {
+        type: "redis",
+        options: {
+            socket: {
+                host: "localhost",
+                port: 6379
+            }
+        },
+        ignoreErrors: true
+    }
+}
+```

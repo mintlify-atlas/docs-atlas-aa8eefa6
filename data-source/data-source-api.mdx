@@ -1,0 +1,351 @@
+---
+title: "DataSource API"
+description: "Complete reference for all properties and methods on the TypeORM DataSource class"
+---
+
+This page documents all public properties and methods of the `DataSource` class. You get a `DataSource` instance by constructing it and calling `initialize()`.
+
+## Properties
+
+### `options`
+
+The `DataSourceOptions` object used to create this DataSource.
+
+```typescript
+const dataSourceOptions: DataSourceOptions = dataSource.options
+```
+
+### `isInitialized`
+
+Indicates whether the DataSource has been initialized and a connection (or connection pool) is open.
+
+```typescript
+const isInitialized: boolean = dataSource.isInitialized
+```
+
+### `driver`
+
+The underlying database driver instance used by this DataSource.
+
+```typescript
+const driver: Driver = dataSource.driver
+```
+
+### `manager`
+
+The `EntityManager` for this DataSource. Use it to perform database operations with any entity.
+
+```typescript
+const manager: EntityManager = dataSource.manager
+const users = await manager.find(User)
+```
+
+### `mongoManager`
+
+The `MongoEntityManager` for MongoDB DataSources. Only available when `type` is `"mongodb"`.
+
+```typescript
+const manager: MongoEntityManager = dataSource.mongoManager
+const users = await manager.find(User)
+```
+
+### `sqljsManager`
+
+The `SqljsEntityManager` for sql.js DataSources. Only available when using the `sqljs` driver.
+
+## Lifecycle Methods
+
+### `initialize()`
+
+Connects to the database and opens the connection pool. Call this once during application bootstrap.
+
+```typescript
+await dataSource.initialize()
+```
+
+Returns `Promise<this>`, making it chainable:
+
+```typescript
+const dataSource = await new DataSource(options).initialize()
+```
+
+Throws `CannotConnectAlreadyConnectedError` if called on an already-initialized DataSource.
+
+### `destroy()`
+
+Closes all database connections in the pool. Call this when your application is shutting down.
+
+```typescript
+await dataSource.destroy()
+```
+
+Throws `CannotExecuteNotConnectedError` if the DataSource is not initialized.
+
+## Schema Methods
+
+### `synchronize(dropBeforeSync?)`
+
+Syncs the database schema to match all registered entities. Automatically called when `synchronize: true` is set in options.
+
+```typescript
+await dataSource.synchronize()
+
+// Drop and recreate the entire schema
+await dataSource.synchronize(true)
+```
+
+<Warning>
+  Do not call `synchronize()` in production. It may drop columns and cause data loss.
+</Warning>
+
+### `dropDatabase()`
+
+Drops the database and all its data. Can only be called after the DataSource is initialized.
+
+```typescript
+await dataSource.dropDatabase()
+```
+
+<Warning>
+  **Destructive operation.** All tables and data are permanently erased.
+</Warning>
+
+## Migration Methods
+
+### `runMigrations(options?)`
+
+Runs all pending migrations. Returns an array of the `Migration` instances that were executed.
+
+```typescript
+await dataSource.runMigrations()
+
+// With options
+await dataSource.runMigrations({
+    transaction: "all", // "all" | "none" | "each"
+    fake: false,
+})
+```
+
+### `undoLastMigration(options?)`
+
+Reverts the last executed migration.
+
+```typescript
+await dataSource.undoLastMigration()
+
+await dataSource.undoLastMigration({
+    transaction: "all",
+    fake: false,
+})
+```
+
+### `showMigrations()`
+
+Lists all migrations and whether they have been run. Returns `true` if there are any pending migrations.
+
+```typescript
+const hasPending: boolean = await dataSource.showMigrations()
+```
+
+## Metadata Methods
+
+### `hasMetadata(target)`
+
+Checks whether entity metadata is registered for the given entity class, entity name, or table name.
+
+```typescript
+if (dataSource.hasMetadata(User)) {
+    const userMetadata = dataSource.getMetadata(User)
+}
+```
+
+### `getMetadata(target)`
+
+Returns the `EntityMetadata` for the given entity. Also accepts a table name string.
+
+```typescript
+const userMetadata = dataSource.getMetadata(User)
+// Access column info, relations, indices, and more
+```
+
+## Repository Methods
+
+### `getRepository(target)`
+
+Returns a `Repository` for the given entity class or table name.
+
+```typescript
+const repository = dataSource.getRepository(User)
+const users = await repository.find()
+```
+
+### `getTreeRepository(target)`
+
+Returns a `TreeRepository` for tree-type entities (those decorated with `@Tree`).
+
+```typescript
+const repository = dataSource.getTreeRepository(Category)
+const categories = await repository.findTrees()
+```
+
+### `getMongoRepository(target)`
+
+Returns a `MongoRepository` for MongoDB entities. Only available for MongoDB DataSources.
+
+```typescript
+const repository = dataSource.getMongoRepository(User)
+const categoryCursor = repository.createEntityCursor()
+const category1 = await categoryCursor.next()
+const category2 = await categoryCursor.next()
+```
+
+## Query Methods
+
+### `transaction(runInTransaction)`
+
+Wraps a callback in a database transaction. All database operations inside the callback must use the provided `EntityManager`.
+
+```typescript
+await dataSource.transaction(async (manager) => {
+    await manager.save(user)
+    await manager.save(profile)
+})
+```
+
+You can also specify an isolation level:
+
+```typescript
+await dataSource.transaction(
+    "SERIALIZABLE",
+    async (manager) => {
+        await manager.save(user)
+    }
+)
+```
+
+### `query(query, parameters?, queryRunner?)`
+
+Executes a raw SQL query. Returns raw database results. Parameter syntax differs by driver:
+
+```typescript
+// No parameters
+const rawData = await dataSource.query(`SELECT * FROM USERS`)
+
+// aurora-mysql, better-sqlite3, capacitor, cordova,
+// expo, mariadb, mysql, nativescript, react-native,
+// sap, sqlite, sqljs
+const rawData = await dataSource.query(
+    "SELECT * FROM USERS WHERE name = ? and age = ?",
+    ["John", 24],
+)
+
+// aurora-postgres, cockroachdb, postgres
+const rawData = await dataSource.query(
+    "SELECT * FROM USERS WHERE name = $1 and age = $2",
+    ["John", 24],
+)
+
+// oracle
+const rawData = await dataSource.query(
+    "SELECT * FROM USERS WHERE name = :1 and age = :2",
+    ["John", 24],
+)
+
+// spanner
+const rawData = await dataSource.query(
+    "SELECT * FROM USERS WHERE name = @param0 and age = @param1",
+    ["John", 24],
+)
+
+// mssql
+const rawData = await dataSource.query(
+    "SELECT * FROM USERS WHERE name = @0 and age = @1",
+    ["John", 24],
+)
+```
+
+### `sql` (template tag)
+
+Executes a raw SQL query using a tagged template literal. Template expressions are automatically converted to database parameters, protecting against SQL injection.
+
+```typescript
+const rawData = await dataSource.sql`SELECT * FROM USERS WHERE name = ${"John"} and age = ${24}`
+```
+
+<Note>
+  `sql` is a tagged template function — use it with backtick template literals, not as a regular function call.
+</Note>
+
+### `createQueryBuilder(entityClass?, alias?, queryRunner?)`
+
+Creates a `SelectQueryBuilder` for building complex SQL queries.
+
+```typescript
+// Without entity
+const qb = dataSource.createQueryBuilder()
+
+// With entity and alias
+const users = await dataSource
+    .createQueryBuilder()
+    .select()
+    .from(User, "user")
+    .where("user.name = :name", { name: "John" })
+    .getMany()
+
+// Shorthand with entity class
+const users = await dataSource
+    .createQueryBuilder(User, "user")
+    .where("user.name = :name", { name: "John" })
+    .getMany()
+```
+
+### `createQueryRunner(mode?)`
+
+Creates a `QueryRunner` for executing queries on a single dedicated database connection. Required for manual transaction control or for explicitly routing to master/slave in replication setups.
+
+```typescript
+const queryRunner = dataSource.createQueryRunner()
+
+// Connect before using
+await queryRunner.connect()
+
+// Perform queries...
+await queryRunner.startTransaction()
+try {
+    await queryRunner.manager.save(user)
+    await queryRunner.commitTransaction()
+} catch (err) {
+    await queryRunner.rollbackTransaction()
+} finally {
+    // Always release — failure to do so leaks connections
+    await queryRunner.release()
+}
+```
+
+Pass `"master"` or `"slave"` to explicitly target a replication instance:
+
+```typescript
+const masterRunner = dataSource.createQueryRunner("master")
+const slaveRunner = dataSource.createQueryRunner("slave")
+```
+
+## Utility Methods
+
+### `setOptions(options)`
+
+Updates the DataSource options after construction. Useful for overriding config at runtime (e.g., from environment variables).
+
+```typescript
+dataSource.setOptions({
+    database: process.env.DB_NAME,
+    logging: process.env.NODE_ENV !== "production",
+})
+```
+
+### `createEntityManager(queryRunner?)`
+
+Creates a new `EntityManager` instance, optionally bound to a specific `QueryRunner`.
+
+```typescript
+const manager = dataSource.createEntityManager()
+```

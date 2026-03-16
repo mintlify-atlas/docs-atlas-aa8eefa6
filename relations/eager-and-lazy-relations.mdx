@@ -1,0 +1,146 @@
+---
+title: Eager and lazy relations
+description: Control whether TypeORM loads related entities automatically (eager) or on demand with Promises (lazy).
+---
+
+By default, TypeORM does not load related entities unless you explicitly request them. You can change this behavior in two ways: **eager** loading (always load automatically) or **lazy** loading (load on demand via Promise).
+
+## Eager relations
+
+When a relation is marked with `eager: true`, it is automatically loaded every time you query the owning entity using `find*` methods.
+
+```typescript
+import {
+    Entity,
+    PrimaryGeneratedColumn,
+    Column,
+    ManyToMany,
+    JoinTable,
+} from "typeorm"
+import { Category } from "./Category"
+
+@Entity()
+export class Question {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    text: string
+
+    @ManyToMany((type) => Category, (category) => category.questions, {
+        eager: true,
+    })
+    @JoinTable()
+    categories: Category[]
+}
+```
+
+Now you can query questions and their categories are included automatically:
+
+```typescript
+const questionRepository = dataSource.getRepository(Question)
+
+// categories are loaded automatically
+const questions = await questionRepository.find()
+```
+
+### Limitations of eager relations
+
+<Warning>
+Eager loading only works with `find*` methods. If you use `QueryBuilder`, eager relations are disabled and you must use `leftJoinAndSelect` to load them explicitly.
+</Warning>
+
+- You can only set `eager: true` on **one** side of a relation. Setting it on both sides is not allowed.
+- Eager loading always loads the full related entity. You cannot eagerly load partial data.
+
+## Lazy relations
+
+Lazy relations are loaded on demand when you access them. The relation property is typed as `Promise<T>` and returns a promise that resolves to the related data when awaited.
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column, ManyToMany } from "typeorm"
+import { Question } from "./Question"
+
+@Entity()
+export class Category {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    name: string
+
+    @ManyToMany((type) => Question, (question) => question.categories)
+    questions: Promise<Question[]>
+}
+```
+
+```typescript
+import {
+    Entity,
+    PrimaryGeneratedColumn,
+    Column,
+    ManyToMany,
+    JoinTable,
+} from "typeorm"
+import { Category } from "./Category"
+
+@Entity()
+export class Question {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    title: string
+
+    @Column()
+    text: string
+
+    @ManyToMany((type) => Category, (category) => category.questions)
+    @JoinTable()
+    categories: Promise<Category[]>
+}
+```
+
+### Saving lazy relations
+
+When saving, you must assign a resolved `Promise` to the relation property:
+
+```typescript
+const category1 = new Category()
+category1.name = "animals"
+await dataSource.manager.save(category1)
+
+const category2 = new Category()
+category2.name = "zoo"
+await dataSource.manager.save(category2)
+
+const question = new Question()
+question.categories = Promise.resolve([category1, category2])
+await dataSource.manager.save(question)
+```
+
+### Loading lazy relations
+
+Await the property to trigger the database query:
+
+```typescript
+const [question] = await dataSource.getRepository(Question).find()
+const categories = await question.categories
+// categories now contains the loaded Category entities
+```
+
+<Warning>
+Lazy relations are considered **experimental** in TypeORM. If you come from Java or PHP where lazy loading is common, note that those languages use a different (synchronous) mechanism. In JavaScript and Node.js, lazy loading requires promises, which is a non-standard approach in the ORM space.
+</Warning>
+
+## Comparison
+
+| | Eager | Lazy | Default (explicit) |
+|---|---|---|---|
+| Loaded when | Always, automatically | When you `await` the property | Only when you specify in `find` options or `QueryBuilder` |
+| Property type | `T` / `T[]` | `Promise<T>` / `Promise<T[]>` | `T` / `T[]` |
+| Works with QueryBuilder | No (use `leftJoinAndSelect`) | No (use `leftJoinAndSelect`) | Yes |
+| Recommended | For small, always-needed relations | Experimental use only | General use |

@@ -1,0 +1,60 @@
+---
+title: Reverting Migrations
+description: Use typeorm migration:revert to undo the last executed migration by running its down method.
+---
+
+If you need to undo the most recently applied migration, run:
+
+```bash
+typeorm migration:revert -- -d path-to-datasource-config
+```
+
+This command calls the `down` method of the last executed migration — the one with the highest `id` in the migrations table.
+
+## How revert works
+
+<Steps>
+  <Step title="Load executed migrations">
+    TypeORM reads the migrations table to find all executed migrations, sorted by `id` descending.
+  </Step>
+  <Step title="Identify the last migration">
+    The migration with the highest `id` is selected as the target to revert.
+  </Step>
+  <Step title="Call down()">
+    The `down` method of the identified migration is executed against the database.
+  </Step>
+  <Step title="Remove the record">
+    After a successful revert, the migration's record is deleted from the migrations table.
+  </Step>
+</Steps>
+
+## Reverting multiple migrations
+
+Each call to `migration:revert` undoes exactly one migration. To revert multiple migrations, call the command multiple times:
+
+```bash
+typeorm migration:revert -- -d path-to-datasource-config
+typeorm migration:revert -- -d path-to-datasource-config
+typeorm migration:revert -- -d path-to-datasource-config
+```
+
+## Using ts-node
+
+If your migration files are TypeScript, use `ts-node`:
+
+<Tabs>
+  <Tab title="CommonJS">
+    ```bash
+    npx typeorm-ts-node-commonjs migration:revert -- -d path-to-datasource-config
+    ```
+  </Tab>
+  <Tab title="ESM">
+    ```bash
+    npx typeorm-ts-node-esm migration:revert -- -d path-to-datasource-config
+    ```
+  </Tab>
+</Tabs>
+
+<Warning>
+  Reverting a migration does not automatically revert any data changes your `up` method made. Only schema changes that are explicitly undone in `down` will be reversed. Always write thorough `down` methods.
+</Warning>

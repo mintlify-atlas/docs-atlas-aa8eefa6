@@ -1,0 +1,106 @@
+---
+title: Extra Options
+description: Advanced migration options including custom timestamps, transaction modes, and naming conventions.
+---
+
+## Custom timestamps
+
+By default, `migration:create` and `migration:generate` use the current time (`Date.now()`) as the migration timestamp. If you need to specify a different timestamp, use the `-t` flag (alias `--timestamp`) and pass a non-negative number:
+
+```bash
+typeorm -t <specific-timestamp> migration:create <path/to/migration>
+typeorm -t <specific-timestamp> migration:generate -d <path/to/datasource> <migration-name>
+```
+
+You can generate a timestamp in JavaScript with:
+
+```javascript
+Date.now()
+// OR
+new Date().getTime()
+```
+
+Custom timestamps are useful when you need to insert a migration between two existing ones, or when coordinating migrations across multiple repositories.
+
+## Transaction modes
+
+TypeORM supports three transaction modes for running migrations. Set the default mode in your `DataSource` options:
+
+```typescript
+export default new DataSource({
+    migrationsTransactionMode: "all", // default
+})
+```
+
+Or override per-run with the `--transaction` CLI flag:
+
+```bash
+typeorm migration:run -d src/data-source.ts --transaction each
+```
+
+| Mode | Behavior |
+|------|----------|
+| `all` | All pending migrations are wrapped in a single transaction. If any migration fails, all are rolled back. |
+| `each` | Each migration runs in its own transaction. A failure in one does not roll back previously completed migrations. |
+| `none` | No transaction wrapping. Each migration's SQL runs directly. |
+
+### Per-migration transaction override
+
+In `each` or `none` mode, you can override the transaction behavior for individual migrations using the `transaction` property on the migration class:
+
+```typescript
+import { MigrationInterface, QueryRunner } from "typeorm"
+
+export class AddIndexTIMESTAMP implements MigrationInterface {
+    transaction = false
+
+    async up(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(
+            `CREATE INDEX CONCURRENTLY post_names_idx ON post(name)`,
+        )
+    }
+
+    async down(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(`DROP INDEX CONCURRENTLY post_names_idx`)
+    }
+}
+```
+
+<Warning>
+  If the global mode is `all`, TypeORM throws a `ForbiddenTransactionModeOverrideError` when it encounters a migration with the `transaction` property set. Per-migration overrides only work in `each` or `none` mode.
+</Warning>
+
+## Migration naming conventions
+
+TypeORM determines the migration timestamp by reading the last 13 characters of the migration class name. This is why migration class names must end with a 13-digit Unix timestamp:
+
+```
+PostRefactoring1701234567890
+                ^^^^^^^^^^^^^ 13-digit timestamp
+```
+
+If the class name does not end with a valid 13-digit timestamp, TypeORM throws:
+
+```
+migration name is wrong. Migration class name should have a JavaScript timestamp appended.
+```
+
+The timestamp is extracted with:
+
+```typescript
+const migrationTimestamp = parseInt(migrationClassName.substr(-13), 10)
+```
+
+When you use `migration:create` or `migration:generate`, the timestamp is appended automatically. Keep this in mind if you rename migration files or classes manually.
+
+## Migration locking
+
+When `migration:run` executes, TypeORM creates the migrations table if it does not exist, then inserts a record for each successfully applied migration. This record-keeping acts as a form of migration locking — if a migration is already recorded in the table, it will not be run again.
+
+Duplicate migration names within the same `DataSource` configuration are detected and cause an error at startup:
+
+```
+Duplicate migrations: MigrationName1701234567890
+```
+
+Ensure every migration file has a unique class name (and therefore a unique timestamp).

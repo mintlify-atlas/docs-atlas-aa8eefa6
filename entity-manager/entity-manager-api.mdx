@@ -1,0 +1,499 @@
+---
+title: EntityManager API
+description: Complete API reference for all EntityManager methods, properties, and their signatures.
+---
+
+The `EntityManager` is accessible via `dataSource.manager`. All methods below are async unless noted otherwise.
+
+## Properties
+
+| Property | Type | Description |
+|----------|------|-------------|
+| `dataSource` | `DataSource` | The DataSource used by this EntityManager. |
+| `queryRunner` | `QueryRunner \| undefined` | The query runner used by this EntityManager. Only set on transactional instances. |
+
+## Transaction methods
+
+### `transaction`
+
+Runs a callback inside a single database transaction. The `manager` argument is a transactional `EntityManager` — you must use it for all operations inside the callback:
+
+```typescript
+await manager.transaction(async (manager) => {
+    await manager.save(user)
+    await manager.save(profile)
+})
+```
+
+## Query execution
+
+### `query`
+
+```typescript
+query(query: string, parameters?: any[]): Promise<any>
+```
+
+Executes a raw SQL query. The parameter syntax depends on the driver:
+
+```typescript
+// MySQL, SQLite
+const rawData = await manager.query(
+    "SELECT * FROM USERS WHERE name = ? and age = ?",
+    ["John", 24],
+)
+
+// PostgreSQL, CockroachDB
+const rawData = await manager.query(
+    "SELECT * FROM USERS WHERE name = $1 and age = $2",
+    ["John", 24],
+)
+
+// Oracle
+const rawData = await manager.query(
+    "SELECT * FROM USERS WHERE name = :1 and age = :2",
+    ["John", 24],
+)
+
+// Spanner
+const rawData = await manager.query(
+    "SELECT * FROM USERS WHERE name = @param0 and age = @param1",
+    ["John", 24],
+)
+
+// MSSQL
+const rawData = await manager.query(
+    "SELECT * FROM USERS WHERE name = @0 and age = @1",
+    ["John", 24],
+)
+```
+
+### `sql` tag
+
+Executes a raw SQL query using a template literal tag:
+
+```typescript
+const rawData =
+    await manager.sql`SELECT * FROM USERS WHERE name = ${"John"} and age = ${24}`
+```
+
+### `createQueryBuilder`
+
+```typescript
+createQueryBuilder<Entity>(
+    entityClass?: EntityTarget<Entity>,
+    alias?: string,
+    queryRunner?: QueryRunner,
+): SelectQueryBuilder<Entity>
+```
+
+Creates a `QueryBuilder` for building complex SQL:
+
+```typescript
+const users = await manager
+    .createQueryBuilder()
+    .select()
+    .from(User, "user")
+    .where("user.name = :name", { name: "John" })
+    .getMany()
+```
+
+## Entity instantiation
+
+### `create`
+
+```typescript
+create<Entity>(entityClass: EntityTarget<Entity>, plainObject?: DeepPartial<Entity>): Entity
+```
+
+Creates a new entity instance, optionally populated with the given values:
+
+```typescript
+const user = manager.create(User)
+const user = manager.create(User, { id: 1, firstName: "Timber", lastName: "Saw" })
+```
+
+### `merge`
+
+```typescript
+merge<Entity>(
+    entityClass: EntityTarget<Entity>,
+    mergeIntoEntity: Entity,
+    ...entityLikes: DeepPartial<Entity>[]
+): Entity
+```
+
+Merges multiple plain objects into a single entity instance:
+
+```typescript
+const user = new User()
+manager.merge(User, user, { firstName: "Timber" }, { lastName: "Saw" })
+```
+
+### `preload`
+
+```typescript
+preload<Entity>(entityClass: EntityTarget<Entity>, entityLike: DeepPartial<Entity>): Promise<Entity | undefined>
+```
+
+Creates an entity from a plain object by loading the matching database record and replacing its values:
+
+```typescript
+const user = await manager.preload(User, { id: 1, firstName: "Rizzrak" })
+```
+
+## Persistence methods
+
+### `save`
+
+```typescript
+save<Entity>(entity: Entity | Entity[], options?: SaveOptions): Promise<Entity | Entity[]>
+save<Entity>(targetOrEntity: EntityTarget<Entity>, entity: DeepPartial<Entity> | DeepPartial<Entity>[], options?: SaveOptions): Promise<Entity | Entity[]>
+```
+
+Inserts a new entity or updates it if it already exists:
+
+```typescript
+await manager.save(user)
+await manager.save([category1, category2, category3])
+```
+
+### `insert`
+
+```typescript
+insert<Entity>(
+    target: EntityTarget<Entity>,
+    entity: QueryDeepPartialEntity<Entity> | QueryDeepPartialEntity<Entity>[]
+): Promise<InsertResult>
+```
+
+Inserts a new entity or array of entities without checking if they already exist:
+
+```typescript
+await manager.insert(User, { firstName: "Timber", lastName: "Saw" })
+await manager.insert(User, [
+    { firstName: "Foo", lastName: "Bar" },
+    { firstName: "Rizz", lastName: "Rak" },
+])
+```
+
+### `update`
+
+```typescript
+update<Entity>(
+    target: EntityTarget<Entity>,
+    criteria: string | string[] | number | number[] | Date | Date[] | ObjectID | ObjectID[] | FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[],
+    partialEntity: QueryDeepPartialEntity<Entity>
+): Promise<UpdateResult>
+```
+
+Updates entities matching the given criteria:
+
+```typescript
+await manager.update(User, { age: 18 }, { category: "ADULT" })
+await manager.update(User, 1, { firstName: "Rizzrak" })
+```
+
+### `updateAll`
+
+```typescript
+updateAll<Entity>(
+    target: EntityTarget<Entity>,
+    partialEntity: QueryDeepPartialEntity<Entity>
+): Promise<UpdateResult>
+```
+
+Updates all entities of the target type without a WHERE clause:
+
+```typescript
+await manager.updateAll(User, { category: "ADULT" })
+```
+
+### `upsert`
+
+```typescript
+upsert<Entity>(
+    target: EntityTarget<Entity>,
+    entityOrEntities: QueryDeepPartialEntity<Entity> | QueryDeepPartialEntity<Entity>[],
+    conflictPathsOrOptions: string[] | UpsertOptions<Entity>
+): Promise<InsertResult>
+```
+
+Inserts or updates entities on conflict:
+
+```typescript
+await manager.upsert(
+    User,
+    [{ externalId: "abc123", firstName: "Rizzrak" }],
+    ["externalId"],
+)
+```
+
+### `remove`
+
+```typescript
+remove<Entity>(entity: Entity | Entity[], options?: RemoveOptions): Promise<Entity | Entity[]>
+remove<Entity>(targetOrEntity: EntityTarget<Entity>, entity: Entity | Entity[], options?: RemoveOptions): Promise<Entity | Entity[]>
+```
+
+Removes entities in a single transaction:
+
+```typescript
+await manager.remove(user)
+await manager.remove([category1, category2, category3])
+```
+
+### `softRemove`
+
+```typescript
+softRemove<Entity>(entity: Entity | Entity[], options?: SaveOptions): Promise<Entity | Entity[]>
+```
+
+Soft-removes entities by setting their `@DeleteDateColumn`:
+
+```typescript
+await manager.softRemove(user)
+```
+
+### `recover`
+
+```typescript
+recover<Entity>(entity: Entity | Entity[], options?: SaveOptions): Promise<Entity | Entity[]>
+```
+
+Restores soft-deleted entities:
+
+```typescript
+await manager.recover(user)
+```
+
+## Delete methods
+
+### `delete`
+
+```typescript
+delete<Entity>(
+    targetOrEntity: EntityTarget<Entity>,
+    criteria: string | string[] | number | number[] | Date | Date[] | ObjectID | ObjectID[] | FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]
+): Promise<DeleteResult>
+```
+
+Deletes entities by id, ids, or condition:
+
+```typescript
+await manager.delete(User, 1)
+await manager.delete(User, [1, 2, 3])
+await manager.delete(User, { firstName: "Timber" })
+```
+
+### `deleteAll`
+
+```typescript
+deleteAll<Entity>(target: EntityTarget<Entity>): Promise<DeleteResult>
+```
+
+Deletes all entities without a WHERE clause:
+
+```typescript
+await manager.deleteAll(User)
+```
+
+### `softDelete`
+
+```typescript
+softDelete<Entity>(
+    targetOrEntity: EntityTarget<Entity>,
+    criteria: string | string[] | number | number[] | Date | Date[] | ObjectID | ObjectID[] | FindOptionsWhere<Entity>
+): Promise<UpdateResult>
+```
+
+```typescript
+await manager.softDelete(User, 1)
+```
+
+### `restore`
+
+```typescript
+restore<Entity>(
+    targetOrEntity: EntityTarget<Entity>,
+    criteria: string | string[] | number | number[] | Date | Date[] | ObjectID | ObjectID[] | FindOptionsWhere<Entity>
+): Promise<UpdateResult>
+```
+
+```typescript
+await manager.restore(User, 1)
+```
+
+### `clear`
+
+```typescript
+clear<Entity>(entityClass: EntityTarget<Entity>, options?: { cascade?: boolean }): Promise<void>
+```
+
+Truncates the table:
+
+```typescript
+await manager.clear(User)
+await manager.clear(User, { cascade: true }) // PostgreSQL/CockroachDB/Oracle only
+```
+
+## Increment / Decrement
+
+### `increment`
+
+```typescript
+increment<Entity>(
+    entityClass: EntityTarget<Entity>,
+    conditions: FindOptionsWhere<Entity>,
+    propertyPath: string,
+    value: number | string
+): Promise<UpdateResult>
+```
+
+```typescript
+await manager.increment(User, { firstName: "Timber" }, "age", 3)
+```
+
+### `decrement`
+
+```typescript
+decrement<Entity>(
+    entityClass: EntityTarget<Entity>,
+    conditions: FindOptionsWhere<Entity>,
+    propertyPath: string,
+    value: number | string
+): Promise<UpdateResult>
+```
+
+```typescript
+await manager.decrement(User, { firstName: "Timber" }, "age", 3)
+```
+
+## Find methods
+
+### `find`
+
+```typescript
+find<Entity>(entityClass: EntityTarget<Entity>, options?: FindManyOptions<Entity>): Promise<Entity[]>
+```
+
+### `findBy`
+
+```typescript
+findBy<Entity>(entityClass: EntityTarget<Entity>, where: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<Entity[]>
+```
+
+### `findOne`
+
+```typescript
+findOne<Entity>(entityClass: EntityTarget<Entity>, options: FindOneOptions<Entity>): Promise<Entity | null>
+```
+
+### `findOneBy`
+
+```typescript
+findOneBy<Entity>(entityClass: EntityTarget<Entity>, where: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<Entity | null>
+```
+
+### `findOneOrFail`
+
+```typescript
+findOneOrFail<Entity>(entityClass: EntityTarget<Entity>, options: FindOneOptions<Entity>): Promise<Entity>
+```
+
+Throws `EntityNotFoundError` if no entity is found.
+
+### `findOneByOrFail`
+
+```typescript
+findOneByOrFail<Entity>(entityClass: EntityTarget<Entity>, where: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<Entity>
+```
+
+### `findAndCount`
+
+```typescript
+findAndCount<Entity>(entityClass: EntityTarget<Entity>, options?: FindManyOptions<Entity>): Promise<[Entity[], number]>
+```
+
+### `findAndCountBy`
+
+```typescript
+findAndCountBy<Entity>(entityClass: EntityTarget<Entity>, where: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<[Entity[], number]>
+```
+
+### `count`
+
+```typescript
+count<Entity>(entityClass: EntityTarget<Entity>, options?: FindManyOptions<Entity>): Promise<number>
+```
+
+### `countBy`
+
+```typescript
+countBy<Entity>(entityClass: EntityTarget<Entity>, where: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<number>
+```
+
+### `exists`
+
+```typescript
+exists<Entity>(entityClass: EntityTarget<Entity>, options?: FindManyOptions<Entity>): Promise<boolean>
+```
+
+### `existsBy`
+
+```typescript
+existsBy<Entity>(entityClass: EntityTarget<Entity>, where: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[]): Promise<boolean>
+```
+
+## Repository access
+
+### `getRepository`
+
+```typescript
+getRepository<Entity>(target: EntityTarget<Entity>): Repository<Entity>
+```
+
+### `getTreeRepository`
+
+```typescript
+getTreeRepository<Entity>(target: EntityTarget<Entity>): TreeRepository<Entity>
+```
+
+### `getMongoRepository`
+
+```typescript
+getMongoRepository<Entity>(target: EntityTarget<Entity>): MongoRepository<Entity>
+```
+
+### `withRepository`
+
+```typescript
+withRepository<Entity>(repository: Repository<Entity>): Repository<Entity>
+```
+
+Returns a custom repository instance bound to the current transaction:
+
+```typescript
+const myUserRepository = manager.withRepository(UserRepository)
+```
+
+## Utility methods
+
+### `hasId`
+
+```typescript
+hasId(entity: object): boolean
+```
+
+### `getId`
+
+```typescript
+getId(entity: object): any
+```
+
+### `release`
+
+```typescript
+release(): Promise<void>
+```
+
+Releases the query runner used by this entity manager. Use only when the query runner was created and managed manually.

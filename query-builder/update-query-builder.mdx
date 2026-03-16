@@ -1,0 +1,72 @@
+---
+title: Update query builder
+description: Build UPDATE queries with QueryBuilder, including raw SQL expressions and WHERE conditions.
+---
+
+You can create `UPDATE` queries using `QueryBuilder`. This is the most efficient way to update records in your database because it goes directly to the database without loading entities first.
+
+## Basic update
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .update(User)
+    .set({ firstName: "Timber", lastName: "Saw" })
+    .where("id = :id", { id: 1 })
+    .execute()
+```
+
+This produces:
+
+```sql
+UPDATE users SET firstName = 'Timber', lastName = 'Saw' WHERE id = 1
+```
+
+## Raw SQL values
+
+When you need to use a SQL expression in the `SET` clause, pass a function that returns a SQL string:
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .update(User)
+    .set({
+        firstName: "Timber",
+        lastName: "Saw",
+        age: () => "age + 1",
+    })
+    .where("id = :id", { id: 1 })
+    .execute()
+```
+
+<Warning>
+  When using raw SQL function values, ensure the SQL is properly sanitized. Never interpolate user input directly into these strings.
+</Warning>
+
+## WHERE conditions
+
+You can use any of the standard WHERE methods available on `QueryBuilder`:
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .update(User)
+    .set({ category: "ADULT" })
+    .where("age >= :age", { age: 18 })
+    .andWhere("country = :country", { country: "US" })
+    .execute()
+```
+
+```typescript
+await dataSource
+    .createQueryBuilder()
+    .update(User)
+    .set({ active: false })
+    .where("status = :status", { status: "expired" })
+    .orWhere("flagged = :flagged", { flagged: true })
+    .execute()
+```
+
+<Tip>
+  If you do not provide a WHERE clause, the update will apply to all rows in the table. Always double-check that your WHERE condition is correct before executing.
+</Tip>

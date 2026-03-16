@@ -1,0 +1,156 @@
+---
+title: Active Record vs Data Mapper
+description: Compare the Active Record and Data Mapper patterns in TypeORM and learn when to use each one.
+---
+
+TypeORM supports both the **Active Record** and **Data Mapper** patterns. Understanding the difference helps you choose the right approach for your application's scale and maintainability requirements.
+
+## Active Record
+
+In the Active Record pattern, your model knows how to access the database. You define query methods on the entity class itself and call `save`, `remove`, and `find` directly on the model.
+
+All Active Record entities must extend `BaseEntity`:
+
+```typescript
+import { BaseEntity, Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+export class User extends BaseEntity {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column()
+    isActive: boolean
+}
+```
+
+`BaseEntity` provides most of the same methods as a standard `Repository`, so you rarely need to inject a `Repository` or `EntityManager` with this pattern:
+
+```typescript
+// save
+const user = new User()
+user.firstName = "Timber"
+user.lastName = "Saw"
+user.isActive = true
+await user.save()
+
+// remove
+await user.remove()
+
+// find
+const users = await User.find({ skip: 2, take: 5 })
+const newUsers = await User.findBy({ isActive: true })
+const timber = await User.findOneBy({ firstName: "Timber", lastName: "Saw" })
+```
+
+### Custom query methods
+
+Add static methods to the entity class to encapsulate custom queries:
+
+```typescript
+@Entity()
+export class User extends BaseEntity {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column()
+    isActive: boolean
+
+    static findByName(firstName: string, lastName: string) {
+        return this.createQueryBuilder("user")
+            .where("user.firstName = :firstName", { firstName })
+            .andWhere("user.lastName = :lastName", { lastName })
+            .getMany()
+    }
+}
+```
+
+Call it just like any other static method:
+
+```typescript
+const timber = await User.findByName("Timber", "Saw")
+```
+
+## Data Mapper
+
+In the Data Mapper pattern, the entity is a plain class that only defines its properties. All database interaction lives in a separate **repository**.
+
+```typescript
+import { Entity, PrimaryGeneratedColumn, Column } from "typeorm"
+
+@Entity()
+export class User {
+    @PrimaryGeneratedColumn()
+    id: number
+
+    @Column()
+    firstName: string
+
+    @Column()
+    lastName: string
+
+    @Column()
+    isActive: boolean
+}
+```
+
+Obtain the repository from your `DataSource` and use it to interact with the database:
+
+```typescript
+const userRepository = dataSource.getRepository(User)
+
+// save
+const user = new User()
+user.firstName = "Timber"
+user.lastName = "Saw"
+user.isActive = true
+await userRepository.save(user)
+
+// remove
+await userRepository.remove(user)
+
+// find
+const users = await userRepository.find({ skip: 2, take: 5 })
+const newUsers = await userRepository.findBy({ isActive: true })
+const timber = await userRepository.findOneBy({
+    firstName: "Timber",
+    lastName: "Saw",
+})
+```
+
+To add custom query methods, use the custom repository pattern with `repository.extend()`.
+
+## Which pattern should you use?
+
+<CardGroup cols={2}>
+  <Card title="Active Record" icon="bolt">
+    **Best for smaller applications.**
+
+    - Less boilerplate — no repository injection needed
+    - Query logic lives next to the entity definition
+    - Easier to get started quickly
+    - Can make unit testing harder since the entity is coupled to the database
+  </Card>
+  <Card title="Data Mapper" icon="building">
+    **Best for larger, maintainable applications.**
+
+    - Strict separation between domain logic and persistence
+    - Entities are plain objects — easy to test in isolation
+    - Repository can be mocked or replaced independently
+    - Works naturally with dependency injection frameworks
+  </Card>
+</CardGroup>
+
+The Data Mapper approach is generally preferred in enterprise applications because it keeps entities decoupled from the persistence layer, making both easier to test and evolve independently.
