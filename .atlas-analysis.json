@@ -1,0 +1,171 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "TypeORM",
+  "projectDescription": "A TypeScript and JavaScript ORM for Node.js supporting PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, Oracle, MongoDB, and more, using both Active Record and Data Mapper patterns.",
+  "theme": "sequoia",
+  "primaryColor": "#f24c05",
+  "lightColor": "#e8ac7c",
+  "darkColor": "#2c044c",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "getting-started"
+            ]
+          },
+          {
+            "group": "Data Source",
+            "pages": [
+              "data-source/data-source",
+              "data-source/data-source-options",
+              "data-source/multiple-data-sources",
+              "data-source/data-source-api",
+              "data-source/null-and-undefined-handling"
+            ]
+          },
+          {
+            "group": "Entities",
+            "pages": [
+              "entity/entities",
+              "entity/embedded-entities",
+              "entity/entity-inheritance",
+              "entity/tree-entities",
+              "entity/view-entities",
+              "entity/separating-entity-definition"
+            ]
+          },
+          {
+            "group": "Relations",
+            "pages": [
+              "relations/relations",
+              "relations/one-to-one-relations",
+              "relations/many-to-one-one-to-many-relations",
+              "relations/many-to-many-relations",
+              "relations/eager-and-lazy-relations",
+              "relations/relations-faq"
+            ]
+          },
+          {
+            "group": "Entity Manager & Repository",
+            "pages": [
+              "entity-manager/working-with-entity-manager",
+              "entity-manager/working-with-repository",
+              "entity-manager/find-options",
+              "entity-manager/custom-repository",
+              "entity-manager/entity-manager-api",
+              "entity-manager/repository-api"
+            ]
+          },
+          {
+            "group": "Query Builder",
+            "pages": [
+              "query-builder/select-query-builder",
+              "query-builder/insert-query-builder",
+              "query-builder/update-query-builder",
+              "query-builder/delete-query-builder",
+              "query-builder/relational-query-builder",
+              "query-builder/caching",
+              "query-builder/query-runner"
+            ]
+          },
+          {
+            "group": "Migrations",
+            "pages": [
+              "migrations/why-migrations",
+              "migrations/setup",
+              "migrations/creating",
+              "migrations/generating",
+              "migrations/executing",
+              "migrations/reverting",
+              "migrations/status",
+              "migrations/faking",
+              "migrations/api",
+              "migrations/extra",
+              "migrations/vite"
+            ]
+          },
+          {
+            "group": "Drivers",
+            "pages": [
+              "drivers/postgres",
+              "drivers/mysql",
+              "drivers/microsoft-sqlserver",
+              "drivers/sqlite",
+              "drivers/mongodb",
+              "drivers/oracle",
+              "drivers/google-spanner",
+              "drivers/sap"
+            ]
+          },
+          {
+            "group": "Advanced Topics",
+            "pages": [
+              "advanced/transactions",
+              "advanced/indices",
+              "advanced/listeners-and-subscribers",
+              "advanced/logging",
+              "advanced/using-cli",
+              "advanced/performance-optimizing"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/active-record-data-mapper",
+              "guides/validation",
+              "guides/example-with-express",
+              "guides/usage-with-javascript",
+              "guides/sequelize-migration",
+              "guides/sql-tag",
+              "guides/migration-v1"
+            ]
+          },
+          {
+            "group": "Help",
+            "pages": [
+              "help/faq",
+              "help/supported-platforms",
+              "help/decorator-reference",
+              "help/support"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Active Record and Data Mapper patterns",
+    "TypeScript decorators for entity/column/relation definitions",
+    "Support for PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, Oracle, MongoDB, CockroachDB, SAP HANA, Google Spanner",
+    "Powerful QueryBuilder for complex SQL queries",
+    "Database migrations with generation and execution tooling",
+    "Entity relationships: OneToOne, OneToMany, ManyToOne, ManyToMany",
+    "Tree structures: Adjacency list, Closure table, Materialized path, Nested set",
+    "Lazy and eager loading of relations",
+    "Entity listeners and subscribers (event hooks)",
+    "Query caching with Redis or database-level caching",
+    "CLI tool for code generation and migration management",
+    "Transaction support with savepoints"
+  ],
+  "publicApiSurface": [
+    "DataSource",
+    "Entity",
+    "Column / PrimaryColumn / PrimaryGeneratedColumn",
+    "OneToOne / OneToMany / ManyToOne / ManyToMany",
+    "Repository / BaseEntity / TreeRepository / MongoRepository",
+    "EntityManager",
+    "QueryBuilder / SelectQueryBuilder / InsertQueryBuilder / UpdateQueryBuilder / DeleteQueryBuilder",
+    "MigrationInterface / MigrationExecutor",
+    "EntitySubscriberInterface",
+    "Index / Unique / Check",
+    "Tree / TreeParent / TreeChildren",
+    "ViewEntity / ViewColumn",
+    "EntitySchema",
+    "typeorm CLI (typeorm, typeorm-ts-node-commonjs, typeorm-ts-node-esm)"
+  ]
+}
